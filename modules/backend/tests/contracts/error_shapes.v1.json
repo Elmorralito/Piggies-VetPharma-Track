@@ -1,0 +1,950 @@
+{
+  "builtins:ValueError": {
+    "error": {
+      "details": {},
+      "error_code": "VALIDATION_ERROR",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.application.use_cases.list_user_activity:InvalidActivityFilterError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.application.use_cases.manage_tenant_access_requests:AccessRequestConflictError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.application.use_cases.manage_tenant_access_requests:AccessRequestNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.catalog.errors:CatalogDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.catalog.errors:CatalogInUseError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.catalog.errors:CatalogRepointInvalidError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.catalog.errors:DuplicateInventoryItemCodeError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.catalog.errors:DuplicateReferenceProductCodeError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.catalog.errors:DuplicateReferenceProductNameError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.catalog.errors:InventoryItemNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.catalog.errors:ReferenceProductNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:AnimalGroupNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:ComplianceDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:DoseLimitExceededError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:DoseUomMismatchError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:DuplicateAnimalGroupCodeError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:VfdAlreadyRevokedError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:VfdAuthorizationRequiredError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 403
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:VfdEvidenceNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:VfdNotApplicableError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 403
+  },
+  "piggies_vetpharma_track.domain.compliance.errors:VfdNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.counts.errors:CountDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.counts.errors:CountNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.counts.errors:CountStateConflictError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.feed_mill.errors:DuplicateFeedBatchLotCodeError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.feed_mill.errors:DuplicateRationVersionError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.feed_mill.errors:FeedBatchNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.feed_mill.errors:FeedMillDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.feed_mill.errors:RationNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.identity.errors:ApiTokenExpiredError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:ApiTokenLimitError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.identity.errors:ApiTokenNotFoundError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.identity.errors:ApiTokenPermissionRevokedError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:ApiTokenRevokedError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:AuthenticationError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:AuthorizationError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 403
+  },
+  "piggies_vetpharma_track.domain.identity.errors:CannotDeactivateLastAdminError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.identity.errors:CannotDeactivateSelfError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.identity.errors:DuplicateUserEmailError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.identity.errors:ExternalLoginRejectedError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "Invalid credentials"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:ExternalLoginTenantRequiredError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.identity.errors:InvalidCredentialsError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:InvalidTokenError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:LocationScopeError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.identity.errors:MembershipInactiveError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:OAuthProviderDisabledError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.identity.errors:PasswordChangeNotAllowedError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.identity.errors:SessionIdleTimeoutError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:SessionRevokeFailedError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 503
+  },
+  "piggies_vetpharma_track.domain.identity.errors:TokenExpiredError": {
+    "error": {
+      "details": {},
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 401
+  },
+  "piggies_vetpharma_track.domain.identity.errors:UserNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.insights.errors:InsightsConfigError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.insights.errors:InsightsInvalidQueryError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.ledger.errors:LedgerAlreadyCorrectedError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.ledger.errors:LedgerDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.location.errors:DuplicateLocationCodeError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.location.errors:LocationDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.location.errors:LocationNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.location.errors:PenBinHierarchyDisabledError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 403
+  },
+  "piggies_vetpharma_track.domain.lots.errors:InsufficientStockError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.lots.errors:LotDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.platform.errors:IdempotencyKeyConflictError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.platform.errors:IdempotencyKeyMissingError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.platform.errors:PlatformDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.platform.errors:TenantModuleDisabledError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 403
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:AttachmentNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:DuplicatePoNumberError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:DuplicateSupplierCodeError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:ProcurementDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:PurchaseOrderAlreadyCancelledError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:PurchaseOrderAlreadyConfirmedError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:PurchaseOrderCancelConflictError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:PurchaseOrderLineNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:PurchaseOrderNotCancelledError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:PurchaseOrderNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:SupplierInUseError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.procurement.errors:SupplierNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.purchase_request.errors:PurchaseRequestDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.purchase_request.errors:PurchaseRequestNotApprovedError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 403
+  },
+  "piggies_vetpharma_track.domain.purchase_request.errors:PurchaseRequestNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.purchase_request.errors:PurchaseRequestSelfApprovalError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 403
+  },
+  "piggies_vetpharma_track.domain.purchase_request.errors:PurchaseRequestStateConflictError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.purchase_request.errors:StaleVersionError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.receipt_intelligence.errors:DuplicateReceiptDocumentError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.receipt_intelligence.errors:ReceiptAiAssistFeedbackNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.receipt_intelligence.errors:ReceiptImportNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.receipt_intelligence.errors:ReceiptImportStateConflictError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.receipt_intelligence.errors:ReceiptIntelligenceError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.replenishment.errors:DispatchNotApprovedError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 403
+  },
+  "piggies_vetpharma_track.domain.replenishment.errors:ReplenishmentDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.replenishment.errors:ReplenishmentNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.replenishment.errors:ReplenishmentStateConflictError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.replenishment.errors:StaleVersionError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.domain.transfers.errors:TransferDomainError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 422
+  },
+  "piggies_vetpharma_track.domain.transfers.errors:TransferNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  },
+  "piggies_vetpharma_track.domain.transfers.errors:TransferStateConflictError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 409
+  },
+  "piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corrector:LedgerTransactionNotFoundError": {
+    "error": {
+      "details": {
+        "probe_detail": "probe-value"
+      },
+      "error_code": "PROBE_ERROR_CODE",
+      "message": "probe message"
+    },
+    "status": 404
+  }
+}
