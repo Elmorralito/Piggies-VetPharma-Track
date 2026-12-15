@@ -312,6 +312,12 @@ is already live today, so no second DB deploy is needed.
   the framework or teach the lint about 64-character ids.
 - **G9** `reusable-python-tests` cannot pass non-secret environment variables (this repo's
   tests need `JWT_SECRET_KEY`), so app test gates stay in the app workflow for now.
+- **G10** The editor runs the managed guard hooks (`read-guard`, `shell-gate`, `mcp-gate`) with
+  `failClosed: true` under the system `python3` (3.9 here). A hook file that does not load blocks
+  every file read, shell command and MCP call; this happened during step 3. Proposal: a framework
+  CI check that loads `papita_hooks.py` under Python 3.9, and a documented fallback when it fails.
+- **G11** `papita agents verify` run from a framework source checkout prints "installed
+  0.0.0+unknown" on every run (exit 0). Proposal: stamp the version into the source checkout.
 
 ## Decisions
 
@@ -325,7 +331,7 @@ is already live today, so no second DB deploy is needed.
 | D6  | `{"detail"}` → envelope for non-domain errors                                                                 | **Decided:** adopt, documented as the breaking change                                                                                            |
 | D7  | Email in the in-app help search-syntax example (`by:<email>`)                                                 | **Decided:** keep, annotated `papita: allow-secret` as a reviewed exception                                                                      |
 | D8  | Helm/release (step 8)                                                                                         | open — recommendation: defer until G2–G5 are fixed upstream                                                                                      |
-| D9  | Issue prefix / domains for `.papita/project.toml`                                                             | open — e.g. `PVT`, domains `api`, `web`, `workers`, `infra`, `docs`                                                                              |
+| D9  | Issue prefix / domains for `.papita/project.toml`                                                             | **Decided:** prefix `PVT`, domains `api`, `web`, `workers`, `infra`, `docs`                                                                      |
 | D10 | Real infra identifiers in `deploy/` and `.papita/helm.yaml` (private IPs, Cognito pool ids, tailnet hostname) | **Decided:** move them into GitOps-hub overlays / Secrets during step 8; left in place until then because they are live config                   |
 
 ## Implementation log
@@ -386,7 +392,7 @@ step 8), untracked `info/` venv and `.impeccable/hook.cache.json` (G1).
 `papita doctor project`: 37 errors → `project contract OK`. Pre-commit (actionlint, yamllint,
 check-yaml, prettier) passes on the changed files.
 
-### Step 2b — framework CI alongside (done, uncommitted)
+### Step 2b — framework CI alongside (committed `b531e7e`; `agents-verify` added in step 3)
 
 New `.github/workflows/ci.yml` (`CI`, pull requests + dispatch, `permissions: {}`) with one
 `CI gate` job over:
@@ -423,3 +429,28 @@ New `.github/workflows/ci.yml` (`CI`, pull requests + dispatch, `permissions: {}
 `actionlint`, `zizmor --offline --min-severity=medium` (no findings), `papita doctor project`
 (`project contract OK`) and pre-commit on the changed files all pass. The workflows have not
 run on GitHub yet; the first PR is the real check.
+
+### Step 3 — agent layer (done, uncommitted on `chore/papita-adoption-step3-agents`)
+
+- `papita agents init --root . --adopt` run. Framework-managed files: `.cursor/rules/papita/**`,
+  framework skills under `.cursor/skills/`, `.cursor/hooks/papita_hooks.py`, `.cursor/CLAUDE.md`,
+  root `CLAUDE.md`, `AGENTS.md` (symlink to `.cursor/AGENTS.md`), `.claude/**`, `agents.lock.json`.
+  The `.cursor/hooks.json` and `.codex/hooks.json` entries are merged; the Impeccable hook is kept.
+- Project-owned and kept: `.cursor/AGENTS.md`, the Impeccable pack, `.agents/` symlinks.
+  `.cursor/rules/receipt-parser-changes.mdc` moved to `.cursor/rules/project/`.
+- `.papita/project.toml`: harnesses `cursor`, `claude`, `codex`; issue prefix `PVT`, domains
+  `api`, `web`, `workers`, `infra`, `docs` (D9); `extra_components` left empty until steps 4–7
+  import `papita.*`.
+- `.pre-commit-config.yaml`: framework-managed paths are excluded only from the hooks that rewrite
+  them (`ruff`, `ruff-format`, `prettier`, `markdownlint`) and, for the guard hook file alone, from
+  `pylint` and `detect-private-key` (its pattern table contains private-key marker literals).
+  Without the ruff exclude, the py314 target rewrote the guard hook into syntax the system
+  `python3` rejects. Secret scanning and the other checks still run on managed files;
+  `papita agents verify` checks their hashes.
+- `ci.yml`: new `agents-verify` job (framework checkout at `e6228d0`, runs
+  `python3 -P -m papita.cli.main agents verify --root .`), listed in `CI gate`.
+
+Verification: `papita agents verify --root .` → `agent pack OK`; `actionlint`, zizmor (no
+findings), `papita doctor project` (`project contract OK`), pre-commit on the changed files.
+The job's Python version (3.12 on `ubuntu-24.04`) was not exercised locally; the first CI run
+is the check.

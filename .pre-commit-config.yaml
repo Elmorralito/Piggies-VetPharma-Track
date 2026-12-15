@@ -12,7 +12,9 @@ repos:
       - id: check-merge-conflict
       - id: mixed-line-ending
         args: ["--fix=lf"]
+      # Framework-managed hook file: its pattern table contains private-key marker literals.
       - id: detect-private-key
+        exclude: '^\.cursor/hooks/papita_hooks\.py$'
       - id: check-added-large-files
         args: ["--maxkb=4096"]
 
@@ -26,7 +28,10 @@ repos:
         # CI nodeenv), which reformats wide research-doc tables only in Actions.
         additional_dependencies: [prettier@3.5.3]
         # Chart README.md is owned by helm-docs (prettier would re-align its tables every run).
-        exclude: '(\.svg$|coverage\.xml$|(^|/)(poetry|uv)\.lock$|openapi\.v1\.json$|^deploy/helm/.+/templates/|^deploy/helm/[^/]+/README\.md$|(^|/)skills/impeccable/|\.impeccable/)'
+        # Also skips files written by `papita agents sync` (hashed in agents.lock.json; checked by
+        # `papita agents verify`): prettier would rewrite them.
+        # Vendor impeccable pack is upstream-owned; prettier must not rewrite its references.
+        exclude: '(\.svg$|coverage\.xml$|(^|/)(poetry|uv)\.lock$|openapi\.v1\.json$|^deploy/helm/.+/templates/|^deploy/helm/[^/]+/README\.md$|(^|/)skills/impeccable/|\.impeccable/|^(\.cursor/(hooks/papita_hooks\.py|rules/papita/|CLAUDE\.md$|skills/(create-issue|plan-issue|pr-description|guarded-deploy|ui-heuristics|papita-framework)/|agents/papita-)|\.claude/|\.codex/hooks\.json$|agents\.lock\.json$|CLAUDE\.md$|AGENTS\.md$))'
 
   # System shellcheck: Docker-based shellcheck-precommit needs a Colima bind of the
   # workspace; Desktop paths are often invisible to the VM, which yields
@@ -43,9 +48,13 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
     hooks:
+      # Files written by `papita agents sync` are skipped (checked by `papita agents verify`):
+      # ruff targets py314 and would rewrite the guard hook into syntax the hook runner rejects.
       - id: ruff
         args: ["--fix"]
+        exclude: &papita_managed '^(\.cursor/(hooks/papita_hooks\.py|rules/papita/|CLAUDE\.md$|skills/(create-issue|plan-issue|pr-description|guarded-deploy|ui-heuristics|papita-framework)/|agents/papita-)|\.claude/|\.codex/hooks\.json$|agents\.lock\.json$|CLAUDE\.md$|AGENTS\.md$)'
       - id: ruff-format
+        exclude: *papita_managed
 
   - repo: local
     hooks:
@@ -62,6 +71,7 @@ repos:
         language: system
         types: [python]
         require_serial: true
+        exclude: '^\.cursor/hooks/papita_hooks\.py$'
         args:
           [
             "--disable=import-error,wrong-import-order",
@@ -98,6 +108,7 @@ repos:
       - id: markdownlint
         language_version: system
         stages: [pre-commit, manual]
+        exclude: *papita_managed
         args: ["--fix", "--disable", "MD013,MD033,MD041,MD024,MD025"]
         types_or: [markdown]
 
