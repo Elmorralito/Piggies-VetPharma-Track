@@ -10,6 +10,9 @@ on:
     - cron: "0 7 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: unittests-python-${{ github.ref }}
   cancel-in-progress: true
@@ -37,7 +40,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Poetry environment
         uses: ./.github/actions/setup-poetry
@@ -100,7 +103,7 @@ jobs:
 
       - name: Upload coverage report
         if: steps.codecov.outputs.enabled == 'true'
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: ./coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
