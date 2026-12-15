@@ -27,7 +27,7 @@ dependencies = [
     "redis>=5.2",
     "boto3>=1.35",
     "rapidfuzz>=3.9",
-    "hatchet-sdk>=1.46,<2",
+    "hatchet-sdk>=1.46,<3",
 ]
 
 [project.urls]
