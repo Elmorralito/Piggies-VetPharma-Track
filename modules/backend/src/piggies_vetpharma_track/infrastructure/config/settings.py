@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from functools import lru_cache
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from papita.core import PlatformSettings
 from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import SettingsConfigDict
+from pydantic_settings import NoDecode, SettingsConfigDict
 
 _LOCAL_HTTP_HOSTS = frozenset({"localhost", "127.0.0.1"})
 _COGNITO_CALLBACK_PATH = "/api/auth/cognito/callback"
@@ -39,6 +41,10 @@ class Settings(PlatformSettings):
     # papita.core fields. Defaults reproduce the pre-adoption app.
     service_name: str = Field(default="piggies-vetpharma-track")
     max_body_bytes: int = Field(default=_API_MAX_BODY_BYTES, ge=1024, le=64 * 1_048_576)
+    # Host names the API accepts when ENVIRONMENT is preprod or prod (B4). Required there; the
+    # platform validator rejects an empty list or a wildcard at boot. NoDecode keeps pydantic-settings
+    # from parsing the raw value as JSON, so both forms below reach the validator.
+    allowed_hosts: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
     database_url: str = Field(
         default="postgresql+psycopg://piggies:piggies@localhost:5432/piggies",
@@ -150,6 +156,19 @@ class Settings(PlatformSettings):
             msg = "AI base URL must be an absolute http:// or https:// URL"
             raise ValueError(msg)
         return cleaned
+
+    @field_validator("allowed_hosts", mode="before")
+    @classmethod
+    def parse_allowed_hosts(cls, value: object) -> object:
+        """Accept a JSON list (``["a","b"]``) or a comma-separated string (``a,b``)."""
+        if not isinstance(value, str):
+            return value
+        text = value.strip()
+        if not text:
+            return []
+        if text.startswith("["):
+            return json.loads(text)
+        return [item.strip() for item in text.split(",") if item.strip()]
 
     @field_validator("jwt_secret_key")
     @classmethod

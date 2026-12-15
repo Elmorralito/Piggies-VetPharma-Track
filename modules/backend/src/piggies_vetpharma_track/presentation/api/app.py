@@ -1,16 +1,19 @@
-"""FastAPI application factory."""
+"""FastAPI application factory, built on the platform web layer (``papita.web``)."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, FastAPI
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.routing import APIRoute
+from papita.web.app import create_app as create_platform_app
+from papita.web.health import HealthRegistry
+from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track import __version__
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
-from piggies_vetpharma_track.infrastructure.observability.correlation_middleware import (
-    CorrelationMiddleware,
-)
 from piggies_vetpharma_track.infrastructure.observability.logging_filter import (
     configure_service_logging,
 )
@@ -18,6 +21,7 @@ from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_session_factory,
     build_sync_engine,
 )
+from piggies_vetpharma_track.presentation.api.deps import get_session_store
 from piggies_vetpharma_track.presentation.api.errors import register_exception_handlers
 from piggies_vetpharma_track.presentation.api.routers.access_requests import (
     admin_router as admin_access_requests_router,
@@ -93,6 +97,110 @@ from piggies_vetpharma_track.presentation.api.routers.transfers import router as
 
 # NFR-5.4: versioned public contract base path.
 API_V1_PREFIX = "/api/v1"
+# Domain routers are mounted under this prefix by the platform factory.
+API_PREFIX = "/api"
+OPENAPI_PATH = "/openapi.json"
+_API_DESCRIPTION = "Multi-tenant veterinary and farm-supply inventory API"
+# Probe paths are served by the platform health router, which hides them from the schema by default.
+_HEALTH_PROBE_PATHS = frozenset({"/health/live", "/health/ready"})
+
+# Order matters only for documentation readability; paths come from each router's own prefix.
+_API_ROUTERS: tuple[APIRouter, ...] = (
+    auth_router,
+    tenant_access_requests_auth_router,
+    authorization_router,
+    api_tokens_router,
+    admin_api_tokens_router,
+    admin_users_router,
+    admin_access_requests_router,
+    admin_uom_router,
+    admin_supplier_identifier_types_router,
+    admin_production_stages_router,
+    production_stages_public_router,
+    uom_units_router,
+    tenant_settings_router,
+    catalog_router,
+    custom_codes_router,
+    locations_router,
+    stock_router,
+    compliance_router,
+    feed_mill_router,
+    feed_storage_router,
+    transfers_router,
+    counts_router,
+    consumption_tracking_router,
+    insights_router,
+    insights_admin_router,
+    insights_phase7_router,
+    insights_jobs_router,
+    replenishment_router,
+    procurement_router,
+    receipt_imports_router,
+    purchase_order_attachments_router,
+    purchase_requests_router,
+    ledger_router,
+    search_router,
+)
+
+
+def _build_health(settings: Settings, session_factory: sessionmaker[Session]) -> HealthRegistry:
+    """Readiness checks: PostgreSQL always, Redis only when the session store enforces it."""
+    registry = HealthRegistry()
+
+    def _postgres() -> None:
+        with session_factory() as session:
+            session.execute(text("SELECT 1"))
+
+    registry.add("postgres", _postgres, timeout=5.0)
+
+    store = get_session_store(settings)
+    if store.is_enforcing():
+
+        def _redis() -> None:
+            if not store.ping():
+                raise RuntimeError("redis ping failed")
+
+        registry.add("redis", _redis, timeout=2.0)
+    return registry
+
+
+def _expose_probes_in_schema(app: FastAPI) -> None:
+    """Keep the probe paths in the OpenAPI contract (the framework hides them by default).
+
+    FastAPI keeps an included router as a wrapper, and the framework builds the probe routes
+    inside an ``include_in_schema=False`` router. The flag is cleared on those child routes.
+    """
+    for wrapper in app.routes:
+        original = getattr(wrapper, "original_router", None)
+        if original is None:
+            continue
+        for route in original.routes:
+            if isinstance(route, APIRoute) and route.path in _HEALTH_PROBE_PATHS:
+                route.include_in_schema = True
+
+
+def _mount_root_docs(app: FastAPI) -> None:
+    """Serve OpenAPI and interactive docs at the root paths (D5: the workbench uses them)."""
+
+    @app.get("/openapi.json", include_in_schema=False)
+    def openapi_document() -> JSONResponse:
+        return JSONResponse(app.openapi())
+
+    @app.get("/docs", include_in_schema=False)
+    def swagger_ui() -> HTMLResponse:
+        return get_swagger_ui_html(
+            openapi_url=OPENAPI_PATH,
+            title=f"{app.title} - Swagger UI",
+            oauth2_redirect_url="/docs/oauth2-redirect",
+        )
+
+    @app.get("/docs/oauth2-redirect", include_in_schema=False)
+    def swagger_ui_redirect() -> HTMLResponse:
+        return get_swagger_ui_oauth2_redirect_html()
+
+    @app.get("/redoc", include_in_schema=False)
+    def redoc() -> HTMLResponse:
+        return get_redoc_html(openapi_url=OPENAPI_PATH, title=f"{app.title} - ReDoc")
 
 
 def create_app(
@@ -101,7 +209,7 @@ def create_app(
     engine: Engine | None = None,
     session_factory: sessionmaker[Session] | None = None,
 ) -> FastAPI:
-    """Build the API app with owned JWT authentication wired in.
+    """Build the API app on the platform web layer, with the owned routers and error table.
 
     Tests may inject settings, engine, and session_factory to avoid process env.
     """
@@ -110,54 +218,23 @@ def create_app(
     resolved_engine = engine or build_sync_engine(resolved_settings)
     resolved_factory = session_factory or build_session_factory(resolved_engine)
 
-    app = FastAPI(
+    app = create_platform_app(
+        resolved_settings,
+        routers=_API_ROUTERS,
+        api_prefix=API_PREFIX,
+        health=_build_health(resolved_settings, resolved_factory),
+        metrics="off",
         title="Piggies VetPharma Track",
         version=__version__,
-        description="Multi-tenant veterinary and farm-supply inventory API",
     )
-    app.state.settings = resolved_settings
     app.state.engine = resolved_engine
     app.state.session_factory = resolved_factory
+    app.description = _API_DESCRIPTION
 
-    app.add_middleware(CorrelationMiddleware)
+    # Installed after the platform handlers, so these take precedence for the same exception types.
     register_exception_handlers(app)
+    _mount_root_docs(app)
+    _expose_probes_in_schema(app)
     app.include_router(health_router)
 
-    # Remount domain routers under /api so existing /v1/* prefixes become /api/v1/*.
-    api = APIRouter(prefix="/api")
-    api.include_router(auth_router)
-    api.include_router(tenant_access_requests_auth_router)
-    api.include_router(authorization_router)
-    api.include_router(api_tokens_router)
-    api.include_router(admin_api_tokens_router)
-    api.include_router(admin_users_router)
-    api.include_router(admin_access_requests_router)
-    api.include_router(admin_uom_router)
-    api.include_router(admin_supplier_identifier_types_router)
-    api.include_router(admin_production_stages_router)
-    api.include_router(production_stages_public_router)
-    api.include_router(uom_units_router)
-    api.include_router(tenant_settings_router)
-    api.include_router(catalog_router)
-    api.include_router(custom_codes_router)
-    api.include_router(locations_router)
-    api.include_router(stock_router)
-    api.include_router(compliance_router)
-    api.include_router(feed_mill_router)
-    api.include_router(feed_storage_router)
-    api.include_router(transfers_router)
-    api.include_router(counts_router)
-    api.include_router(consumption_tracking_router)
-    api.include_router(insights_router)
-    api.include_router(insights_admin_router)
-    api.include_router(insights_phase7_router)
-    api.include_router(insights_jobs_router)
-    api.include_router(replenishment_router)
-    api.include_router(procurement_router)
-    api.include_router(receipt_imports_router)
-    api.include_router(purchase_order_attachments_router)
-    api.include_router(purchase_requests_router)
-    api.include_router(ledger_router)
-    api.include_router(search_router)
-    app.include_router(api)
     return app

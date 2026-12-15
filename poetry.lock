@@ -2604,7 +2604,7 @@ cryptography = ">=44"
 fastapi = ">=0.115"
 hatchet-sdk = ">=1.46,<2"
 httpx = ">=0.28"
-papita-platform = {git = "https://github.com/Elmorralito/papita-project-framework.git", rev = "e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3", subdirectory = "packages/python/papita-platform"}
+papita-platform = {git = "https://github.com/Elmorralito/papita-project-framework.git", rev = "e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3", subdirectory = "packages/python/papita-platform", extras = ["fastapi"]}
 psycopg = {version = ">=3.2", extras = ["binary"]}
 pwdlib = {version = ">=0.2", extras = ["argon2"]}
 pydantic = ">=2.10"

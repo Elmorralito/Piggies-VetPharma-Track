@@ -35673,8 +35673,7 @@
     },
     "/health/live": {
       "get": {
-        "description": "Process is up; no dependency checks (safe for orchestrator probes).",
-        "operationId": "liveness_health_live_get",
+        "operationId": "live_health_live_get",
         "responses": {
           "200": {
             "content": {
@@ -35683,7 +35682,7 @@
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "title": "Response Liveness Health Live Get",
+                  "title": "Response Live Health Live Get",
                   "type": "object"
                 }
               }
@@ -35691,7 +35690,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Liveness",
+        "summary": "Live",
         "tags": [
           "health"
         ]
@@ -35699,23 +35698,18 @@
     },
     "/health/ready": {
       "get": {
-        "description": "Ready when PostgreSQL accepts a query; Redis gates readiness when configured.",
-        "operationId": "readiness_health_ready_get",
+        "operationId": "ready_health_ready_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Readiness Health Ready Get",
-                  "type": "object"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Readiness",
+        "summary": "Ready",
         "tags": [
           "health"
         ]
