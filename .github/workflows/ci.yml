@@ -1,0 +1,127 @@
+# Papita framework CI (migration step 2b). Runs alongside the standalone workflows until
+# "CI gate" becomes the only required check; see docs/migration/papita-framework-adoption.md.
+#
+# release.yml's gate requires every check run on the merged PR head to conclude success, so
+# no job here may be skipped on a pull request (conditional jobs block releases).
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Framework reusable workflows, pinned to framework main until v0.1.0 is tagged (D1). The
+  # framework repository uses SHA-256 object ids; zizmor only recognises 40-character SHA-1
+  # pins, hence the unpinned-uses ignores on full 64-character commit ids (framework gap G8).
+  secret-scan:
+    name: Secrets
+    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-secret-scan.yml@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3 # main # zizmor: ignore[unpinned-uses]
+    permissions:
+      contents: read
+    with:
+      # Off until step 8 moves live identifiers out of deploy/ and .papita/helm.yaml (D10).
+      papita-doctor: false
+
+  actions-lint:
+    name: Actions
+    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-actions-lint.yml@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3 # main # zizmor: ignore[unpinned-uses]
+    permissions:
+      contents: read
+
+  python-quality:
+    name: Python
+    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-python-quality.yml@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3 # main # zizmor: ignore[unpinned-uses]
+    permissions:
+      contents: read
+    with:
+      poetry-version: 2.4.3
+      install-args: --no-interaction --with dev
+      # Empty runs plain `mypy`, which reads packages/mypy_path from pyproject.toml.
+      mypy-targets: ""
+      # The reusable step cannot pass `-c pyproject.toml`, so the project's excludes are not
+      # applied; Code Quality Control runs interrogate with them (framework gap G7).
+      interrogate: false
+
+  helm-check:
+    name: Helm
+    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-helm-check.yml@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3 # main # zizmor: ignore[unpinned-uses]
+    permissions:
+      contents: read
+    with:
+      charts: deploy/helm/piggies-vetpharma
+      values: |
+        values.yaml
+        values.yaml,values.lab.yaml
+        values.yaml,values.preprod.yaml
+        values.yaml,values.preprod.yaml,values.preprod.image.yaml
+        values.yaml,values.prod.image.yaml
+        values.yaml,values.public.yaml
+
+  # App gates, called as-is so their logic stays in one place: critical-path coverage,
+  # OpenAPI contract and atomicity (backend), pre-commit, frontend build/unit/Playwright smoke.
+  backend-tests:
+    name: Backend
+    uses: ./.github/workflows/unittests-python.yml
+    permissions:
+      contents: read
+
+  quality:
+    name: Quality
+    uses: ./.github/workflows/quality-control.yml
+    permissions:
+      contents: read
+
+  frontend:
+    name: Frontend
+    uses: ./.github/workflows/frontend-quality.yml
+    permissions:
+      contents: read
+
+  branch-sync:
+    name: Branch
+    uses: ./.github/workflows/branch-sync.yml
+    permissions:
+      contents: read
+
+  ci-gate:
+    name: CI gate
+    if: always()
+    needs:
+      - secret-scan
+      - actions-lint
+      - python-quality
+      - helm-check
+      - backend-tests
+      - quality
+      - frontend
+      - branch-sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check every job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          SKIP_QUALITY: ${{ contains(github.event.pull_request.labels.*.name, 'skip-quality') }}
+        run: |
+          # These jobs skip themselves on the skip-quality label (reason required in the PR body).
+          label_skippable=" backend-tests quality frontend "
+          failed=0
+          while IFS=$'\t' read -r job result; do
+            if [ "$result" = success ]; then
+              echo "$job: success"
+            elif [ "$result" = skipped ] && [ "$SKIP_QUALITY" = true ] && [[ "$label_skippable" == *" $job "* ]]; then
+              echo "::warning::$job: skipped by the skip-quality label"
+            else
+              echo "::error::$job: $result"
+              failed=1
+            fi
+          done < <(jq -r 'to_entries[] | [.key, .value.result] | @tsv' <<<"$NEEDS")
+          exit "$failed"
