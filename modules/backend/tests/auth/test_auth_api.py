@@ -175,8 +175,14 @@ def test_token_rejects_bad_password(auth_client: TestClient, db_engine: Engine) 
     )
     assert wrong.status_code == 401
     assert unknown.status_code == 401
-    assert wrong.json() == unknown.json()
-    assert wrong.json()["error"]["error_code"] == "INVALID_CREDENTIALS"
+    # correlation_id is per request by design; every other field must match so the caller cannot
+    # tell a wrong password from an unknown account.
+    wrong_error = dict(wrong.json()["error"])
+    unknown_error = dict(unknown.json()["error"])
+    assert wrong_error.pop("correlation_id")
+    assert unknown_error.pop("correlation_id")
+    assert wrong_error == unknown_error
+    assert wrong_error["error_code"] == "INVALID_CREDENTIALS"
 
 
 @pytest.mark.parametrize(

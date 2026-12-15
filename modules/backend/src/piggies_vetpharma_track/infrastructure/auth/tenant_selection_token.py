@@ -28,7 +28,7 @@ class JwtTenantSelectionTokenService:
     """Sign and read the tenant-choice ticket with the owned JWT secret."""
 
     def __init__(self, settings: Settings) -> None:
-        self._secret = settings.jwt_secret_key
+        self._secret = settings.jwt_secret_key.get_secret_value()
         self._algorithm = settings.jwt_algorithm
         self._issuer = settings.jwt_issuer
 

@@ -23,7 +23,14 @@ COPY alembic ./alembic
 COPY alembic.ini ./
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN pip install . \
+# papita-platform is a git dependency (pyproject.toml), so pip needs git for this one layer;
+# it is removed again in the same layer so the runtime image does not keep it.
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && pip install . \
+    && apt-get purge -y --auto-remove git \
+    && rm -rf /var/lib/apt/lists/* \
     && chmod +x /usr/local/bin/docker-entrypoint.sh \
     && chown -R appuser:appuser /app
 

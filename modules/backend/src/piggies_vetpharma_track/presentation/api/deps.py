@@ -634,7 +634,7 @@ def get_cognito_idp_client(
     return CognitoIdpClient(
         region=region_from_cognito_issuer(settings.cognito_issuer_url.strip()),
         client_id=settings.cognito_app_client_id.strip(),
-        client_secret=settings.cognito_app_client_secret.strip(),
+        client_secret=settings.cognito_app_client_secret.get_secret_value().strip(),
         hosted_ui_base_url=settings.cognito_hosted_ui_base_url.strip(),
     )
 
