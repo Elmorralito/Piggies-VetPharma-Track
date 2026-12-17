@@ -26,7 +26,7 @@ Placeholders, matching the framework plan:
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Images                                | `piggies-vetpharma-track-backend` (one image; entrypoint roles `api`, `migrate`, `orchestrator-heavy`, `orchestrator-realtime`) and `piggies-vetpharma-track-frontend` (Next.js BFF on `:3000`). Both UID `10001`, published by `docker-release.yml` on tags.                                                                  |
 | Release                               | `release.yml` (semantic-release, tag-only version line; see D2).                                                                                                                                                                                                                                                               |
-| Prod deploy                           | Argo CD: `argo-prod-deploy.yml` (dispatch) syncs the chart; image pins in `values.prod.image.yaml`. ESO `v1beta1` supplies secrets.                                                                                                                                                                                            |
+| Prod deploy                           | Argo CD: on a `v*` tag, `docker-release.yml` dispatches `argo-prod-deploy.yml`, which bumps `values.prod.image.yaml` and `release/prod`, then syncs the Argo app (also runnable by hand). ESO `v1beta1` supplies secrets.                                                                                                      |
 | Preprod deploy                        | `deploy/scripts/deploy-preprod.sh` runs Helm from a workstation (`--from-local` builds and pushes a dev tag). Exposed through `deploy/preprod/tailscale-https-gw.yaml`.                                                                                                                                                        |
 | Chart                                 | Own chart `deploy/helm/piggies-vetpharma` (backend, frontend with PDB, migrate Job, smoke Job, Redis, Postgres StatefulSet for preprod, orchestrator heavy and realtime, legacy outbox and polling workers, ESO, NetworkPolicies, ingress). Checked in CI by `papita-helm.yml`, which calls the lab hub's `reusable-helm.yml`. |
 | Prod shape (`values.public.yaml`)     | Frontend 2 replicas plus PDB, backend 2 replicas, Redis, orchestrator heavy and realtime on, barely-ai on, legacy `workerOutbox` and `workers` off.                                                                                                                                                                            |
@@ -36,8 +36,9 @@ Placeholders, matching the framework plan:
 
 Notes:
 
-- `values.lab.yaml` still enables the legacy `workerOutbox`. Confirm which overlay files the live
-  prod Argo app uses before writing the Compose overlays (open question Q1).
+- `.papita/helm.yaml` layers `values.lab.yaml` (which enables the legacy `workerOutbox`) and then
+  `values.public.yaml` (which disables it), so prod runs without it. Confirm that the live Argo app
+  in the hub uses the same layering before writing the Compose overlays (open question Q1).
 - `values.preprod.yaml` and `.papita/helm.yaml` still hold real infrastructure identifiers (D10).
   The new Compose files must not copy them.
 
@@ -116,7 +117,8 @@ Notes:
 
 - Ingress: TCP `3000` from the `edge-gw` addresses only; TCP `22` from `CT-RUNNER` (ForceCommand
   reconcile key); metrics from `CT-MON`.
-- Egress: TCP `5432` to `CT-PG` (prod only), TCP `443` to `CT-HATCHET` (prod), TCP `8009` and
+- Egress: TCP `5432` to `CT-PG` (prod only), TCP `443` to `CT-HATCHET` (prod; preprod only for the
+  one P3 rehearsal of the shared TLS path), TCP `8009` and
   `8080` to `barely-ai-agent`, TCP `443` to the internet (Cognito, OAuth, S3); other private and
   tailnet ranges blocked.
 
@@ -199,19 +201,20 @@ K8s stack in its own approved PRs.
 
 ## 5. Risks
 
-| Risk                                                                                                                         | Mitigation                                                                   |
-| ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| One guest replaces 2 frontend and 2 backend replicas; a node loss is a 2 to 4 minute outage while HA restarts the guest (S6) | Decide C2; measure the restart in the soak window                            |
-| Crons run twice during the Hatchet handover                                                                                  | Scale the K8s workers to 0 within minutes of the Compose workers registering |
-| A migration the previous code cannot read breaks rollback (S3, S4)                                                           | Keep the expand/contract rule; review non-transactional migrations by hand   |
-| Everyone is signed out once at the prod flip                                                                                 | Announce the window                                                          |
-| Real identifiers leak into the new files                                                                                     | Placeholders only; `papita doctor secrets` in CI (D10)                       |
-| Drift is detected on a schedule, not continuously                                                                            | `reusable-compose-drift.yml`; deploys only through the gated workflow        |
+| Risk                                                                                                                                                         | Mitigation                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| One guest replaces 2 frontend and 2 backend replicas; on `local-lvm` a node loss is an outage until the node returns or a replacement guest is deployed (S6) | Decide C2; measure the recovery in the failover drill                        |
+| Crons run twice during the Hatchet handover                                                                                                                  | Scale the K8s workers to 0 within minutes of the Compose workers registering |
+| A migration the previous code cannot read breaks rollback (S3, S4)                                                                                           | Keep the expand/contract rule; review non-transactional migrations by hand   |
+| Everyone is signed out once at the prod flip                                                                                                                 | Announce the window                                                          |
+| Real identifiers leak into the new files                                                                                                                     | Placeholders only; `papita doctor secrets` in CI (D10)                       |
+| Drift is detected on a schedule, not continuously                                                                                                            | `reusable-compose-drift.yml`; deploys only through the gated workflow        |
 
 ## 6. Open questions
 
-- **Q1.** Which values files does the live prod Argo app use, and is the legacy `workerOutbox`
-  still running anywhere? (`values.lab.yaml` enables it; `values.public.yaml` does not.)
+- **Q1.** Does the live prod Argo app in the hub use the `.papita/helm.yaml` layering
+  (`values.lab.yaml`, then `values.public.yaml`)? If it does, the legacy `workerOutbox` is off in
+  prod and stays out of the Compose overlays.
 - **Q2.** C2, C5 and C6 (owned by the framework plan; they decide PR 5).
 - **Q3.** Is `barely-ai-agent` reachable from the new guest's network segment, and on which ports?
 - **Q4.** Does the guest-local preprod Hatchet need the framework's Hatchet adapter? Piggies builds
