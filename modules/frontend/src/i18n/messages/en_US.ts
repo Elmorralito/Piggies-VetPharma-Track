@@ -1762,7 +1762,8 @@ export const en_US = {
     windowHintAlert: "Uses the alert moving window saved in the band settings above (granularity × lookback).",
     windowHintDay: "From the earliest purchase through today, with daily columns (or finer if available).",
     windowHintWeek: "From the earliest purchase through today, with weekly columns by default.",
-    windowHintMonth: "Pick every month on record, or only the last 1–12 months through today.",
+    windowHintMonth:
+      "Pick every month on record (monthly columns by default), or only the last 1–12 months through today.",
     windowHintRange: "Pick an exact from/to range. Columns stay readable for the span you choose.",
     windowHintBucket: "Finer grouping adds more columns; coarser grouping rolls periods up.",
     windowActiveSummary: "Showing {from} → {to}, grouped by {bucket}.",

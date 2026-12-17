@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
-import { LedgerIcon, OrderDetailIcon, ReceiveArrivalIcon } from "@/components/icons/NavIcons";
+import { LedgerCorrectionIcon, OrderDetailIcon, ReceiveArrivalIcon } from "@/components/icons/NavIcons";
 import { AuditStamp } from "@/components/AuditStamp";
 import { CurrencySelect } from "@/components/CurrencySelect";
 import { DetailDialog } from "@/components/DetailDialog";
@@ -2135,7 +2135,7 @@ export default function ProcurementClient() {
                           title={p.goToLedgerCorrection}
                           className={actionClass}
                         >
-                          <LedgerIcon className="h-4 w-4" />
+                          <LedgerCorrectionIcon className="h-4 w-4" />
                         </Link>
                       ) : (
                         <button
@@ -2145,7 +2145,7 @@ export default function ProcurementClient() {
                           className={actionClass}
                           disabled
                         >
-                          <LedgerIcon className="h-4 w-4" />
+                          <LedgerCorrectionIcon className="h-4 w-4" />
                         </button>
                       )}
                     </div>

@@ -50,12 +50,13 @@ import {
   FilterSlidersIcon,
 } from "@/components/icons/FilterIcons";
 import { FilterSummaryLine } from "../FilterSummaryLine";
+import { ChartWindow } from "./ChartWindow";
 import {
-  allowedBuckets,
-  ChartWindow,
+  coerceAllHistoryBucket,
+  resolveAllMonthBucket,
   type MonthSpan,
   type WindowPreset,
-} from "./ChartWindow";
+} from "./chartWindowBuckets";
 import { periodStartIso, PurchaseChart, shiftPeriodIso, type PurchaseLine } from "./PurchaseChart";
 
 type Period = "current" | "previous";
@@ -215,14 +216,6 @@ function allHistoryFrom(earliestPurchase: string | null, today: string): string 
   return monthSpanStart(today, 24);
 }
 
-/** Months → All prefers weekly buckets so Balance history stays readable. */
-function resolveAllMonthBucket(bucket: ChartUnit | "", spanDays: number): ChartUnit {
-  const allowed = allowedBuckets({ windowUnit: "month", spanDays: Math.max(spanDays, 31) });
-  if (bucket && allowed.includes(bucket)) return bucket;
-  if (allowed.includes("week")) return "week";
-  return allowed[allowed.length - 1] ?? "month";
-}
-
 function purchaseView(
   preset: WindowPreset,
   bucket: ChartUnit | "",
@@ -359,8 +352,15 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const [alertsOnly, setAlertsOnly] = useState(archive?.alertsOnly ?? searchParams.get("alerts") === "1");
   const [windowPreset, setWindowPreset] = useState<WindowPreset>(archive?.windowPreset ?? "month");
   const [monthCount, setMonthCount] = useState<MonthSpan>(archive?.monthCount ?? "");
-  /** Months → All defaults to weekly series for Balance history. */
-  const [chartBucket, setChartBucket] = useState<ChartUnit | "">(archive?.chartBucket ?? "week");
+  /** Months → All defaults to monthly series for Balance + Purchases. */
+  const [chartBucket, setChartBucket] = useState<ChartUnit | "">(
+    () =>
+      coerceAllHistoryBucket(
+        archive?.windowPreset ?? "month",
+        archive?.monthCount ?? "",
+        archive?.chartBucket ?? "month",
+      ) || "month",
+  );
   const [balanceScale, setBalanceScale] = useState<ScaleMode | undefined>(undefined);
   /** View to restore once the viewer leaves the month-over-month (PoP) scales. */
   const viewBeforeMonthly = useRef<{ preset: WindowPreset; monthCount: MonthSpan; bucket: ChartUnit | "" } | null>(
@@ -510,7 +510,9 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     setTrackingValue(saved.trackingValue);
     setWindowPreset(saved.windowPreset);
     setMonthCount(saved.monthCount);
-    setChartBucket(saved.chartBucket);
+    setChartBucket(
+      coerceAllHistoryBucket(saved.windowPreset, saved.monthCount, saved.chartBucket) || "month",
+    );
     setRangeFrom(saved.rangeFrom);
     setRangeTo(saved.rangeTo);
     setMetricFilter(saved.metricFilter);

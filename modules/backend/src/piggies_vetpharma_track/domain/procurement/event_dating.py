@@ -1,9 +1,9 @@
 """Default event time for purchase-order confirm/receive actions.
 
-A purchase order drafted from a supplier receipt records a purchase that already
-happened. When the caller gives no explicit time, its confirmation and receipt are
-dated by the invoice date, so stock history follows when the purchase was made rather
-than when the receipt was uploaded or approved.
+When the caller gives no explicit time and the order has an invoice (purchase) date,
+confirmation and receipt are dated to that day (noon UTC, never in the future) so
+Balance and purchasing charts follow when the purchase was made rather than when the
+order was uploaded or approved. Orders without an invoice date use ``now``.
 """
 
 from __future__ import annotations
@@ -27,11 +27,14 @@ def default_order_event_time(
     invoice_date: date | None,
     now: datetime | None = None,
 ) -> datetime:
-    """Return the invoice date (noon UTC) for receipt-backed orders, else ``now`` (UTC).
+    """Return invoice date (noon UTC) when set; else ``now`` (UTC).
+
+    ``po_number`` is kept for call-site context; dating uses ``invoice_date`` whenever set.
 
     Never later than ``now``: an invoice dated today still resolves to the present moment.
     """
+    _ = po_number
     clock = now or datetime.now(tz=UTC)
-    if invoice_date is None or not is_receipt_backed_po_number(po_number):
+    if invoice_date is None:
         return clock
     return min(datetime.combine(invoice_date, _INVOICE_DAY_NOON, tzinfo=UTC), clock)

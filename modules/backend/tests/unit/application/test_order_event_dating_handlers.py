@@ -81,9 +81,13 @@ def test_confirm_explicit_time_wins_over_invoice_date() -> None:
     assert _confirm(po_number=_SHA256, invoice_date=date(2026, 6, 13), confirmed_at=explicit) == explicit
 
 
-def test_confirm_manual_order_defaults_to_now() -> None:
+def test_confirm_manual_order_uses_invoice_date_when_set() -> None:
+    assert _confirm(po_number="PO-1", invoice_date=date(2026, 6, 13), confirmed_at=None) == _INVOICE_NOON
+
+
+def test_confirm_manual_order_without_invoice_date_defaults_to_now() -> None:
     before = datetime.now(tz=UTC)
-    result = _confirm(po_number="PO-1", invoice_date=date(2026, 6, 13), confirmed_at=None)
+    result = _confirm(po_number="PO-1", invoice_date=None, confirmed_at=None)
     assert result >= before
 
 
@@ -135,6 +139,10 @@ def test_receive_explicit_time_wins_over_invoice_date() -> None:
     assert _receive(po_number=_SHA256, invoice_date=date(2026, 6, 13), received_at=explicit) == explicit
 
 
-def test_receive_manual_order_defaults_to_now() -> None:
+def test_receive_manual_order_uses_invoice_date_when_set() -> None:
+    assert _receive(po_number="PO-1", invoice_date=date(2026, 6, 13), received_at=None) == _INVOICE_NOON
+
+
+def test_receive_manual_order_without_invoice_date_defaults_to_now() -> None:
     before = datetime.now(tz=UTC)
-    assert _receive(po_number="PO-1", invoice_date=date(2026, 6, 13), received_at=None) >= before
+    assert _receive(po_number="PO-1", invoice_date=None, received_at=None) >= before

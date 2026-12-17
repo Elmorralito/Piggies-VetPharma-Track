@@ -3,17 +3,27 @@
 import type { MessageCatalog } from "@/i18n/messages/en_US";
 import type { ChartUnit } from "@/lib/types";
 
-export type WindowPreset = "" | "day" | "week" | "month" | "range";
+import {
+  allHistoryEntryBucket,
+  allowedBuckets,
+  APPROX_DAYS,
+  WINDOW_UNITS,
+  type MonthSpan,
+  type SpanCount,
+  type WindowPreset,
+  type WindowUnit,
+} from "./chartWindowBuckets";
 
-export type WindowUnit = ChartUnit;
-export type SpanCount = "1" | "3" | "6" | "12";
-export type MonthSpan = "" | SpanCount;
+export type { MonthSpan, SpanCount, WindowPreset, WindowUnit };
+export {
+  allHistoryEntryBucket,
+  allowedBuckets,
+  coerceAllHistoryBucket,
+  resolveAllMonthBucket,
+  WINDOW_UNITS,
+} from "./chartWindowBuckets";
+
 type WindowMode = "alert" | WindowUnit | "range";
-
-const UNITS: WindowUnit[] = ["day", "week", "month"];
-const UNIT_RANK: Record<WindowUnit, number> = { day: 0, week: 1, month: 2 };
-const APPROX_DAYS: Record<WindowUnit, number> = { day: 1, week: 7, month: 31 };
-const MAX_BUCKETS = 120;
 
 const UNIT_LABEL: Record<WindowUnit, keyof MessageCatalog["tracking"]> = {
   day: "windowDays",
@@ -40,19 +50,6 @@ function modeOf(preset: WindowPreset): WindowMode {
   if (preset === "" || preset === "range") return preset === "" ? "alert" : "range";
   if (preset === "day" || preset === "week" || preset === "month") return preset;
   return "alert";
-}
-
-export function allowedBuckets(args: {
-  windowUnit: WindowUnit;
-  count?: SpanCount;
-  spanDays?: number;
-}): WindowUnit[] {
-  const spanDays = args.spanDays ?? APPROX_DAYS[args.windowUnit] * Number(args.count ?? 3);
-  return UNITS.filter(
-    (unit) =>
-      UNIT_RANK[unit] <= UNIT_RANK[args.windowUnit] &&
-      Math.max(1, Math.floor(spanDays / APPROX_DAYS[unit]) + 1) <= MAX_BUCKETS,
-  );
 }
 
 type Props = {
@@ -158,10 +155,11 @@ export function ChartWindow({
           ? (historyDays ?? APPROX_DAYS.month * 24)
           : historyDays;
     const nextBuckets = allowedBuckets({ windowUnit: next, spanDays: nextSpan });
-    const preferred =
-      next === "month" && !monthCount && nextBuckets.includes("week")
-        ? "week"
-        : next;
+    if (next === "month" && !monthCount) {
+      onBucket(allHistoryEntryBucket(bucket, nextBuckets));
+      return;
+    }
+    const preferred = next;
     onBucket(bucket && nextBuckets.includes(bucket) ? bucket : preferred);
   }
 
@@ -214,7 +212,7 @@ export function ChartWindow({
                 description={copy.windowTenant}
                 onChoose={() => chooseMode("alert")}
               />
-              {UNITS.map((unit) => (
+              {WINDOW_UNITS.map((unit) => (
                 <WindowChoice
                   key={unit}
                   inline={inline}
@@ -258,7 +256,7 @@ export function ChartWindow({
                       windowUnit: "month",
                       spanDays: historyDays ?? APPROX_DAYS.month * 24,
                     });
-                    if (allBuckets.includes("week")) onBucket("week");
+                    if (allBuckets.includes("month")) onBucket("month");
                     else if (bucket && !allBuckets.includes(bucket)) onBucket(allBuckets[0] ?? "month");
                   }}
                 />

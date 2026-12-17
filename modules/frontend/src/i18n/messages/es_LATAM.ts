@@ -1806,7 +1806,8 @@ export const es_LATAM: MessageCatalog = {
       "Usa la ventana móvil de alertas guardada arriba (granularidad × periodos de mirada).",
     windowHintDay: "Desde la compra más antigua hasta hoy, con columnas diarias (o más finas si hay).",
     windowHintWeek: "Desde la compra más antigua hasta hoy, con columnas semanales por defecto.",
-    windowHintMonth: "Elige todos los meses registrados, o solo los últimos 1–12 meses hasta hoy.",
+    windowHintMonth:
+      "Elige todos los meses registrados (columnas mensuales por defecto), o solo los últimos 1–12 meses hasta hoy.",
     windowHintRange: "Elige un rango exacto desde/hasta. Las columnas se mantienen legibles para ese tramo.",
     windowHintBucket: "Agrupar más fino añade columnas; más grueso resume periodos.",
     windowActiveSummary: "Mostrando {from} → {to}, agrupado por {bucket}.",

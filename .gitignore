@@ -242,6 +242,7 @@ modules/frontend/playwright-report/
 
 .tmp/
 .tmp/*
+.tmp-icon*
 
 # Linked git worktrees (never commit the checkout)
 .worktrees/

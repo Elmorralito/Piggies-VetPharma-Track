@@ -54,6 +54,7 @@
     "src/lib/modules.access.test.ts",
     "src/components/table-prefs/applyPrefs.test.ts",
     "src/app/(app)/catalog/tags.test.ts",
-    "src/app/(app)/procurement/poLines.test.ts"
+    "src/app/(app)/procurement/poLines.test.ts",
+    "src/app/(app)/insights/balance/chartWindow.test.ts"
   ]
 }
