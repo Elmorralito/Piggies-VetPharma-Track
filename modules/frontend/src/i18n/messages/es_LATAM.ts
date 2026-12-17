@@ -2250,9 +2250,17 @@ export const es_LATAM: MessageCatalog = {
     receiptsUploadHelp:
       "Crea un ingreso enfocado en alimento y filtra las ubicaciones destino según el modo de almacenamiento antes de publicar al libro.",
     receiptsSupplier: "Proveedor",
+    receiptsSupplierHelp:
+      "Proveedor de la factura. El nombre impreso en el PDF no reemplaza esta elección.",
+    receiptsBarnHelp:
+      "Contexto de granja para este ingreso de alimento. Las ubicaciones destino se filtran por el modo de almacenamiento de esa granja.",
     receiptsDestBin: "Ubicación destino (opcional)",
+    receiptsDestBinHelp:
+      "Ubicación preferida opcional para el recibo posterior. Déjala en blanco para elegirla en la revisión de ingreso.",
     receiptsAutoBin: "Elegir luego durante la revisión",
     receiptsPdfFile: "PDF de factura",
+    receiptsPdfHelp:
+      "Un PDF, hasta 10 MB y 40 páginas. El archivo original se guarda como evidencia.",
     receiptsUploadOpen: "Subir y revisar en Ingreso",
     receiptsConfirmedHeading: "Órdenes de compra de alimento confirmadas por recibir",
     receiptsNoConfirmed: "No hay órdenes de compra confirmadas o recibidas parcialmente con alimento en este momento.",

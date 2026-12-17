@@ -2200,9 +2200,16 @@ export const en_US = {
     receiptsUploadHelp:
       "Creates a feed-scoped receipt import and filters destination bins by the site/barn storage mode before any stock posts.",
     receiptsSupplier: "Supplier",
+    receiptsSupplierHelp:
+      "Supplier on the invoice. A name printed on the PDF does not replace this choice.",
+    receiptsBarnHelp:
+      "Barn context for this feed receipt. Destination bins are filtered by that barn's storage mode.",
     receiptsDestBin: "Target destination bin (optional)",
+    receiptsDestBinHelp:
+      "Optional preferred bin for later receiving. Leave blank to choose during intake review.",
     receiptsAutoBin: "Choose later during review",
     receiptsPdfFile: "Invoice PDF",
+    receiptsPdfHelp: "One PDF, up to 10 MB and 40 pages. The original file is stored as evidence.",
     receiptsUploadOpen: "Upload & review in Intake",
     receiptsConfirmedHeading: "Confirmed feed purchase orders ready to receive",
     receiptsNoConfirmed: "No confirmed or partially received purchase orders with feed items right now.",
