@@ -37,8 +37,9 @@ Placeholders, matching the framework plan:
 Notes:
 
 - `.papita/helm.yaml` layers `values.lab.yaml` (which enables the legacy `workerOutbox`) and then
-  `values.public.yaml` (which disables it), so prod runs without it. Confirm that the live Argo app
-  in the hub uses the same layering before writing the Compose overlays (open question Q1).
+  `values.public.yaml` (which disables it), so prod runs without it. The hub's `piggies-prod` Argo
+  app uses the same layering (`values.yaml`, `values.lab.yaml`, `values.public.yaml`,
+  `values.prod.image.yaml` from `release/prod`), so the Compose overlays leave the outbox worker out.
 - `values.preprod.yaml` and `.papita/helm.yaml` still hold real infrastructure identifiers (D10).
   The new Compose files must not copy them.
 
@@ -56,12 +57,12 @@ Notes:
 | Postgres StatefulSet (preprod)                                   | `postgres:18-alpine` service in `CT-PREPROD` with a named local volume (fixes the `emptyDir` data loss)                               |
 | ExternalSecrets `v1beta1`                                        | `papita-ssm-sync` writes per-service files under `/run/papita-secrets/` from the same SSM paths                                       |
 | NetworkPolicies                                                  | Compose internal networks plus `pve-firewall` security groups on the guest                                                            |
-| Frontend PDB and 2 replicas                                      | One guest (decision C2: one guest, or 2 guests active/active behind Caddy)                                                            |
+| Frontend PDB and 2 replicas                                      | One guest (C2, decided: one guest at P4; the contract's optional `guests[]` leaves room for two active/active guests)                 |
 | Ingress, Tailscale HTTPS gateway                                 | `edge-gw` Caddy routes generated from `ingress[]` in `.papita/compose.yaml`                                                           |
 | `deploy/edge/public-rate-limit.yaml`                             | `caddy-ratelimit` at 180 requests per minute per client on `edge-gw`                                                                  |
 | Argo continuous drift detection                                  | Scheduled `reusable-compose-drift.yml` (interval, not continuous)                                                                     |
 
-### 2.2 Prod guest (`PIGGIES_PROD`, `local-lvm`, 4 vCPU, 4 to 6 GiB)
+### 2.2 Prod guest (`PIGGIES_PROD`, QEMU VM per C5, `local-lvm`, 4 vCPU, 4 to 6 GiB)
 
 - Services: `frontend` (`:3000`, published on the guest LAN address for `edge-gw` only), `api`
   (`:8000`, internal only), `redis`, `orchestrator-realtime`, `orchestrator-heavy`, `migrate`.
@@ -77,7 +78,7 @@ Notes:
 - Power class `core`: the guest stays on overnight (framework plan section 16).
 - Sizing: the guest sizes above come from the framework plan. Recompute them from the
   `values.public.yaml` limits when the overlays are written; Compose drops the second backend and
-  frontend replica unless C2 chooses two guests.
+  frontend replica, since C2 settled on one guest.
 
 ### 2.3 Preprod guest (`CT-PREPROD`, `local-lvm`, 2 vCPU, 3 GiB plus about 1 GiB for Hatchet)
 
@@ -137,8 +138,8 @@ edit needs an explicit human approval.
 3. **P1** hub work: `CT-PREPROD` and `PIGGIES_PROD` guests provisioned, the `edge-gw` pair in front
    of the K8s ingress, Hatchet moved to `CT-HATCHET` with TLS and re-issued tokens, SSM paths and
    `papita-ssm-sync` installed.
-4. Decisions C2 (one guest or two), C5 (LXC or QEMU VM for prod) and C6 (relay with two
-   upstreams) made before the prod guest is provisioned.
+4. Decisions (made 2026-12-16): C2, one prod guest; C5, the prod guest is a QEMU VM and
+   `CT-PREPROD` an LXC; C6, the AWS relay gets two upstreams (hub plan).
 
 ### 3.2 PR breakdown in this repo
 
@@ -150,7 +151,7 @@ Each PR gets a `PVT` issue (`{type}/PVT-NNN: [infra] …`) and its own approval.
 | 2   | Compose contract     | `.papita/compose.yaml`, `deploy/compose/compose.deploy.yaml`, `compose.{preprod,prod}.yaml`, `images.{preprod,prod}.yaml`; `reusable-compose-check` in `ci.yml` alongside `papita-helm.yml`; placeholder-only hosts (D10)                                               | `papita compose check` per env, `papita doctor secrets` |
 | 3   | Preprod tooling      | Rewrite `deploy/scripts/deploy-preprod.sh` and `.cursor/skills/preprod-deploy` around `papita compose render` plus the SSH reconcile; `sync-barely-ai-preprod.sh` writes SSM instead of ConfigMaps                                                                      | shellcheck, bash-security, one preprod deploy           |
 | 4   | Delivery workflow    | `.github/workflows/deploy.yml` (resolve, `reusable-gitops-promote`, `reusable-compose-sync`, `reusable-http-smoke`); `docker-release.yml` hand-off; `argo-prod-deploy.yml` kept until P5                                                                                | actionlint, a preprod run                               |
-| 5   | Prod overlay final   | `ENVIRONMENT`, `ALLOWED_HOSTS`, C2 guest list, live digests in `images.prod.yaml`                                                                                                                                                                                       | `papita compose check --env prod`                       |
+| 5   | Prod overlay final   | `ENVIRONMENT`, `ALLOWED_HOSTS`, a single-guest `guests[]` entry (C2), live digests in `images.prod.yaml`                                                                                                                                                                | `papita compose check --env prod`                       |
 | 6   | Retire Helm (P5)     | Remove `deploy/helm/`, `argo-prod-deploy.yml`, `papita-helm.yml`, `deploy/preprod/tailscale-https-gw.yaml`, `deploy/edge/public-rate-limit.yaml`, `.papita/helm.yaml`; `papita versions set` (D2); add `compose` to `.papita/project.toml` and run `papita agents sync` | full CI, `papita doctor project`                        |
 
 ### 3.3 P3 — preprod cutover
@@ -201,24 +202,28 @@ K8s stack in its own approved PRs.
 
 ## 5. Risks
 
-| Risk                                                                                                                                                         | Mitigation                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| One guest replaces 2 frontend and 2 backend replicas; on `local-lvm` a node loss is an outage until the node returns or a replacement guest is deployed (S6) | Decide C2; measure the recovery in the failover drill                        |
-| Crons run twice during the Hatchet handover                                                                                                                  | Scale the K8s workers to 0 within minutes of the Compose workers registering |
-| A migration the previous code cannot read breaks rollback (S3, S4)                                                                                           | Keep the expand/contract rule; review non-transactional migrations by hand   |
-| Everyone is signed out once at the prod flip                                                                                                                 | Announce the window                                                          |
-| Real identifiers leak into the new files                                                                                                                     | Placeholders only; `papita doctor secrets` in CI (D10)                       |
-| Drift is detected on a schedule, not continuously                                                                                                            | `reusable-compose-drift.yml`; deploys only through the gated workflow        |
+| Risk                                                                                                                                                         | Mitigation                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| One guest replaces 2 frontend and 2 backend replicas; on `local-lvm` a node loss is an outage until the node returns or a replacement guest is deployed (S6) | C2 keeps one guest; measure the recovery in the failover drill and revisit two guests if it is too long |
+| Crons run twice during the Hatchet handover                                                                                                                  | Scale the K8s workers to 0 within minutes of the Compose workers registering                            |
+| A migration the previous code cannot read breaks rollback (S3, S4)                                                                                           | Keep the expand/contract rule; review non-transactional migrations by hand                              |
+| Everyone is signed out once at the prod flip                                                                                                                 | Announce the window                                                                                     |
+| Real identifiers leak into the new files                                                                                                                     | Placeholders only; `papita doctor secrets` in CI (D10)                                                  |
+| Drift is detected on a schedule, not continuously                                                                                                            | `reusable-compose-drift.yml`; deploys only through the gated workflow                                   |
 
 ## 6. Open questions
 
-- **Q1.** Does the live prod Argo app in the hub use the `.papita/helm.yaml` layering
-  (`values.lab.yaml`, then `values.public.yaml`)? If it does, the legacy `workerOutbox` is off in
-  prod and stays out of the Compose overlays.
-- **Q2.** C2, C5 and C6 (owned by the framework plan; they decide PR 5).
-- **Q3.** Is `barely-ai-agent` reachable from the new guest's network segment, and on which ports?
-- **Q4.** Does the guest-local preprod Hatchet need the framework's Hatchet adapter? Piggies builds
-  `Hatchet()` from `HATCHET_CLIENT_*` today, so the deferred plaintext rule (framework plan
-  section 17.6) does not block P3.
-- **Q5.** After this plan and the adoption handoff ([#297](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/297))
-  are merged, point Step 8 and D8 in `papita-framework-adoption.md` at this document.
+- **Q1 (resolved).** The hub's `piggies-prod` Argo app layers `values.lab.yaml` then
+  `values.public.yaml`, so the legacy `workerOutbox` is off in prod and stays out of the overlays.
+- **Q2 (resolved).** C2, C5 and C6 were decided on 2026-12-16 (section 3.1, prerequisite 4); PR 5
+  lists one guest.
+- **Q3 (resolved).** `barely-ai-agent` accepts its APIs (`8080` and `8009`) and SSH from the lab
+  LAN and the tailnet only (host config in papita-proxmox-lab,
+  `deploy/setup/misc/barely-ai/README.md`). Guests on the LAN bridge reach it; a guest on an
+  isolated VLAN would need a rule on that host.
+- **Q4 (resolved).** The guest-local preprod Hatchet does not need the framework's Hatchet adapter:
+  Piggies builds `Hatchet()` from `HATCHET_CLIENT_*` in
+  `infrastructure/orchestrator/{insights_jobs,receipt_extract,realtime}.py`, so the deferred
+  plaintext rule (framework plan section 17.6) does not block P3.
+- **Q5 (resolved).** Step 8 and D8 in `papita-framework-adoption.md` point at this document through
+  the adoption handoff ([#297](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/297)).
