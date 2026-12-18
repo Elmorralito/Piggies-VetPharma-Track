@@ -150,26 +150,32 @@ def apply_backfill(connection: Connection, *, tenant_id: UUID | None = None) -> 
         params,
     ).rowcount
 
-    updated["input_transaction"] = connection.execute(
-        text(
-            f"""
-            UPDATE input_transaction t
-            SET occurred_at = {event}
-            FROM purchase_order_line_receipt r
-            JOIN purchase_order_line pol
-              ON pol.tenant_id = r.tenant_id AND pol.id = r.purchase_order_line_id
-            JOIN purchase_order po
-              ON po.tenant_id = pol.tenant_id AND po.id = pol.purchase_order_id
-            WHERE t.tenant_id = r.tenant_id
-              AND t.purchase_order_line_receipt_id = r.id
-              AND t.movement_type = 'receipt'
-              AND po.invoice_date IS NOT NULL
-              {_TENANT_FILTER_T}
-              AND t.occurred_at IS DISTINCT FROM {event}
-            """
-        ),
-        params,
-    ).rowcount
+    # Ledger rows are append-only (trg_input_transaction_no_update). This one-shot
+    # historical backfill must disable that trigger for the UPDATE only.
+    connection.execute(text("ALTER TABLE input_transaction DISABLE TRIGGER trg_input_transaction_no_update"))
+    try:
+        updated["input_transaction"] = connection.execute(
+            text(
+                f"""
+                UPDATE input_transaction t
+                SET occurred_at = {event}
+                FROM purchase_order_line_receipt r
+                JOIN purchase_order_line pol
+                  ON pol.tenant_id = r.tenant_id AND pol.id = r.purchase_order_line_id
+                JOIN purchase_order po
+                  ON po.tenant_id = pol.tenant_id AND po.id = pol.purchase_order_id
+                WHERE t.tenant_id = r.tenant_id
+                  AND t.purchase_order_line_receipt_id = r.id
+                  AND t.movement_type = 'receipt'
+                  AND po.invoice_date IS NOT NULL
+                  {_TENANT_FILTER_T}
+                  AND t.occurred_at IS DISTINCT FROM {event}
+                """
+            ),
+            params,
+        ).rowcount
+    finally:
+        connection.execute(text("ALTER TABLE input_transaction ENABLE TRIGGER trg_input_transaction_no_update"))
 
     updated["inventory_lot"] = connection.execute(
         text(
