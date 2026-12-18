@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
-import { LedgerIcon, OrderDetailIcon, ReceiveArrivalIcon } from "@/components/icons/NavIcons";
+import { LedgerCorrectionIcon, OrderDetailIcon, ReceiveArrivalIcon } from "@/components/icons/NavIcons";
 import { AuditStamp } from "@/components/AuditStamp";
 import { CurrencySelect } from "@/components/CurrencySelect";
 import { DetailDialog } from "@/components/DetailDialog";
@@ -649,12 +649,17 @@ type PurchaseRequest = {
 };
 
 type Tab = "orders" | "requests" | "receive";
+type PanelMode = "create" | "browse";
 type RequestFilter = "draft" | "approved" | "closed";
 
 function resolveTab(raw: string | null): Tab {
   if (raw === "receive") return "receive";
   if (raw === "requests") return "requests";
   return "orders";
+}
+
+function resolvePanelMode(raw: string | null): PanelMode {
+  return raw === "create" ? "create" : "browse";
 }
 
 function resolveRequestFilter(raw: string | null): RequestFilter {
@@ -700,6 +705,9 @@ export default function ProcurementClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab = resolveTab(searchParams.get("tab"));
+  const ordersMode = resolvePanelMode(searchParams.get("orders"));
+  const requestsMode = resolvePanelMode(searchParams.get("requests"));
+  const receiveMode = resolvePanelMode(searchParams.get("receive"));
   const requestFilter = resolveRequestFilter(searchParams.get("pr_status"));
   const { selectedBinId, sites, auth, settings } = useSelectedBin();
   const statusHighlightMode = useMemo(
@@ -734,6 +742,7 @@ export default function ProcurementClient() {
   const nextPoLineSeq = useRef(1);
   const [poLines, setPoLines] = useState<PoLineDraft[]>(() => [createEmptyPoLine("1")]);
   const [requestProductId, setRequestProductId] = useState("");
+  const [receiveLineId, setReceiveLineId] = useState("");
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [convertSupplierId, setConvertSupplierId] = useState("");
   const [convertItemByLine, setConvertItemByLine] = useState<Record<number, string>>({});
@@ -923,6 +932,12 @@ export default function ProcurementClient() {
     const params = new URLSearchParams(searchParams.toString());
     if (next === "orders") params.delete("tab");
     else params.set("tab", next);
+    if (next !== "orders") params.delete("orders");
+    if (next !== "requests") {
+      params.delete("requests");
+      params.delete("pr_status");
+    }
+    if (next !== "receive") params.delete("receive");
     const qs = params.toString();
     router.replace(qs ? `/procurement?${qs}` : "/procurement");
     setError(null);
@@ -930,9 +945,54 @@ export default function ProcurementClient() {
     setConvertingId(null);
   }
 
+  function setOrdersMode(next: PanelMode) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("tab");
+    params.delete("requests");
+    params.delete("receive");
+    params.delete("pr_status");
+    if (next === "browse") params.delete("orders");
+    else params.set("orders", "create");
+    const qs = params.toString();
+    router.replace(qs ? `/procurement?${qs}` : "/procurement");
+    setError(null);
+    setMessage(null);
+  }
+
+  function setRequestsMode(next: PanelMode) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", "requests");
+    params.delete("orders");
+    params.delete("receive");
+    if (next === "browse") params.delete("requests");
+    else params.set("requests", "create");
+    const qs = params.toString();
+    router.replace(qs ? `/procurement?${qs}` : "/procurement");
+    setError(null);
+    setMessage(null);
+    setConvertingId(null);
+  }
+
+  function setReceiveMode(next: PanelMode) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", "receive");
+    params.delete("orders");
+    params.delete("requests");
+    params.delete("pr_status");
+    if (next === "browse") params.delete("receive");
+    else params.set("receive", "create");
+    const qs = params.toString();
+    router.replace(qs ? `/procurement?${qs}` : "/procurement");
+    setError(null);
+    setMessage(null);
+  }
+
   function setRequestFilter(next: RequestFilter) {
     const params = new URLSearchParams(searchParams.toString());
     params.set("tab", "requests");
+    params.delete("orders");
+    params.delete("receive");
+    params.delete("requests");
     if (next === "draft") params.delete("pr_status");
     else params.set("pr_status", next);
     router.replace(`/procurement?${params.toString()}`);
@@ -1216,6 +1276,7 @@ export default function ProcurementClient() {
       setMessage(p.poCreated);
       await attachAfterSave(created.id, receiptFiles);
       await reload();
+      setOrdersMode("browse");
     } catch (err) {
       setError(formatApiError(err));
     }
@@ -1262,6 +1323,7 @@ export default function ProcurementClient() {
       formEl.reset();
       setRequestProductId("");
       setMessage(p.requestCreated);
+      setRequestsMode("browse");
       setRequestFilter("draft");
       await reloadRequests("draft");
     } catch (err) {
@@ -1514,6 +1576,8 @@ export default function ProcurementClient() {
         setMessage(txnMsg);
       }
       formEl.reset();
+      setReceiveLineId("");
+      setReceiveMode("browse");
       if (selected) {
         await refreshAffectedPo(selected.po.id);
       } else {
@@ -1525,9 +1589,9 @@ export default function ProcurementClient() {
   }
 
   const tabClass = (active: boolean) =>
-    `px-4 py-2.5 text-sm transition-colors border-b-2 -mb-px ${
+    `min-h-11 px-3 py-2 text-sm border-b-2 -mb-px transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
       active
-        ? "border-teal text-ink font-medium"
+        ? "border-teal text-teal-deep font-semibold"
         : "border-transparent text-ink-muted hover:text-ink hover:bg-teal-soft/50"
     }`;
 
@@ -1586,7 +1650,30 @@ export default function ProcurementClient() {
         <div className="space-y-8" role="tabpanel">
           <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{p.requestsIntro}</p>
 
-          {canRaiseRequests ? (
+          <div className="flex gap-1 border-b border-line" role="tablist" aria-label={p.tabRequests}>
+            {canRaiseRequests ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={requestsMode === "create"}
+                className={tabClass(requestsMode === "create")}
+                onClick={() => setRequestsMode("create")}
+              >
+                {p.ordersTabCreate}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={requestsMode === "browse" || !canRaiseRequests}
+              className={tabClass(requestsMode === "browse" || !canRaiseRequests)}
+              onClick={() => setRequestsMode("browse")}
+            >
+              {p.ordersTabBrowse}
+            </button>
+          </div>
+
+          {canRaiseRequests && requestsMode === "create" ? (
           <form onSubmit={createRequest} className="grid sm:grid-cols-2 gap-4 vp-panel">
             <p className="sm:col-span-2 font-medium">{p.createRequest}</p>
             <FormField label={p.destinationSiteRequest} description={p.destinationSiteHelp}>
@@ -1638,8 +1725,7 @@ export default function ProcurementClient() {
               {p.createRequestButton}
             </button>
           </form>
-          ) : null}
-
+          ) : (
           <div className="vp-list">
             <div className="px-4 py-3 border-b border-line flex flex-wrap gap-3 items-center justify-between">
               <p className="font-medium">{p.requestInbox}</p>
@@ -1658,7 +1744,20 @@ export default function ProcurementClient() {
             </div>
             <ul className="divide-y divide-line">
               {requests.length === 0 ? (
-                <li className="px-4 py-6 text-sm text-ink-muted">{p.noRequestsYet}</li>
+                <li className="px-4 py-6 space-y-3">
+                  <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+                    {p.noRequestsYet}
+                  </p>
+                  {canRaiseRequests ? (
+                    <button
+                      type="button"
+                      className="vp-btn-primary px-4 py-2 text-sm"
+                      onClick={() => setRequestsMode("create")}
+                    >
+                      {p.emptyRequestsCta}
+                    </button>
+                  ) : null}
+                </li>
               ) : null}
               {requests.map((req) => (
                 <li key={req.id} className="px-4 py-3 text-sm space-y-2">
@@ -1844,6 +1943,7 @@ export default function ProcurementClient() {
               ))}
             </ul>
           </div>
+          )}
         </div>
       ) : null}
 
@@ -1851,6 +1951,28 @@ export default function ProcurementClient() {
         <div className="space-y-8" role="tabpanel">
           <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{p.ordersIntro}</p>
 
+          <div className="flex gap-1 border-b border-line" role="tablist" aria-label={p.tabOrders}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={ordersMode === "create"}
+              className={tabClass(ordersMode === "create")}
+              onClick={() => setOrdersMode("create")}
+            >
+              {p.ordersTabCreate}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={ordersMode === "browse"}
+              className={tabClass(ordersMode === "browse")}
+              onClick={() => setOrdersMode("browse")}
+            >
+              {p.ordersTabBrowse}
+            </button>
+          </div>
+
+          {ordersMode === "create" ? (
           <form onSubmit={createPo} className="grid sm:grid-cols-2 gap-4 vp-panel">
             <p className="sm:col-span-2 font-medium">{p.createPo}</p>
             <FormField label={p.supplierOption} description={p.supplierHelp}>
@@ -2012,7 +2134,7 @@ export default function ProcurementClient() {
               {p.createPoButton}
             </button>
           </form>
-
+          ) : (
           <PrefsTablePanel
             title={p.purchaseOrders}
             prefs={orderPrefs}
@@ -2035,9 +2157,18 @@ export default function ProcurementClient() {
                 return statusTableRowClass(rowTone, statusHighlightMode);
               }}
               empty={
-                <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
-                  {p.noOrdersYet}
-                </p>
+                <div className="space-y-3">
+                  <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+                    {p.noOrdersYet}
+                  </p>
+                  <button
+                    type="button"
+                    className="vp-btn-primary px-4 py-2 text-sm"
+                    onClick={() => setOrdersMode("create")}
+                  >
+                    {p.emptyOrdersCta}
+                  </button>
+                </div>
               }
               cellClassName={(col, po) => {
                 if (col.id === "invoice") return "text-ink-muted";
@@ -2123,7 +2254,7 @@ export default function ProcurementClient() {
                           aria-label={p.goToReceive}
                           title={p.goToReceive}
                           className={actionClass}
-                          onClick={() => setTab("receive")}
+                          onClick={() => setReceiveMode("create")}
                         >
                           <ReceiveArrivalIcon className="h-4 w-4" />
                         </button>
@@ -2135,7 +2266,7 @@ export default function ProcurementClient() {
                           title={p.goToLedgerCorrection}
                           className={actionClass}
                         >
-                          <LedgerIcon className="h-4 w-4" />
+                          <LedgerCorrectionIcon className="h-4 w-4" />
                         </Link>
                       ) : (
                         <button
@@ -2145,7 +2276,7 @@ export default function ProcurementClient() {
                           className={actionClass}
                           disabled
                         >
-                          <LedgerIcon className="h-4 w-4" />
+                          <LedgerCorrectionIcon className="h-4 w-4" />
                         </button>
                       )}
                     </div>
@@ -2163,6 +2294,7 @@ export default function ProcurementClient() {
               }}
             />
           </PrefsTablePanel>
+          )}
         </div>
       ) : null}
 
@@ -2209,6 +2341,29 @@ export default function ProcurementClient() {
         <div className="space-y-8" role="tabpanel">
           <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{p.receiveIntro}</p>
 
+          <div className="flex gap-1 border-b border-line" role="tablist" aria-label={p.tabReceive}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={receiveMode === "create"}
+              className={tabClass(receiveMode === "create")}
+              onClick={() => setReceiveMode("create")}
+            >
+              {p.ordersTabCreate}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={receiveMode === "browse"}
+              className={tabClass(receiveMode === "browse")}
+              onClick={() => setReceiveMode("browse")}
+            >
+              {p.ordersTabBrowse}
+            </button>
+          </div>
+
+          {receiveMode === "create" ? (
+          <>
           <div className="vp-panel space-y-1">
             <p className="text-xs tracking-wide text-ink-muted uppercase">{p.arrivalLocation}</p>
             <p className="text-sm text-ink">
@@ -2228,6 +2383,8 @@ export default function ProcurementClient() {
               <Select
                 name="purchase_order_line_id"
                 required
+                value={receiveLineId}
+                onChange={(e) => setReceiveLineId(e.target.value)}
                 disabled={receiveHydrating || receivableLines.length === 0}
                 className="w-full border border-line px-2.5 py-2 disabled:opacity-40"
               >
@@ -2288,6 +2445,58 @@ export default function ProcurementClient() {
               {p.receiveLot}
             </button>
           </form>
+          </>
+          ) : (
+          <div className="vp-list">
+            <div className="px-4 py-3 border-b border-line">
+              <p className="font-medium">{p.receivableLinesTitle}</p>
+            </div>
+            <ul className="divide-y divide-line">
+              {receiveHydrating ? (
+                <li className="px-4 py-6 text-sm text-ink-muted">{p.loadingReceivableLines}</li>
+              ) : receivableLines.length === 0 ? (
+                <li className="px-4 py-6 space-y-3">
+                  <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+                    {p.noReceivableLines}
+                  </p>
+                  {canOrders ? (
+                    <button
+                      type="button"
+                      className="vp-btn-primary px-4 py-2 text-sm"
+                      onClick={() => setTab("orders")}
+                    >
+                      {p.emptyReceiveCta}
+                    </button>
+                  ) : null}
+                </li>
+              ) : (
+                receivableLines.map(({ po, line, label }) => (
+                  <li
+                    key={line.line_id}
+                    className="px-4 py-3 text-sm flex flex-wrap gap-3 items-center justify-between"
+                  >
+                    <div>
+                      <p className="font-medium code break-all">{label}</p>
+                      <p className="text-ink-muted">
+                        {p.poStatus[po.status as PoHeaderStatus] ?? po.status}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="underline text-teal"
+                      onClick={() => {
+                        setReceiveLineId(line.line_id);
+                        setReceiveMode("create");
+                      }}
+                    >
+                      {p.receiveLot}
+                    </button>
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
+          )}
         </div>
       ) : null}
       </>

@@ -37,6 +37,10 @@ def test_receipt_backed_order_without_invoice_date_uses_now() -> None:
     assert default_order_event_time(po_number=_SHA256, invoice_date=None, now=_NOW) == _NOW
 
 
-def test_manual_order_keeps_now_even_with_invoice_date() -> None:
+def test_manual_order_uses_invoice_date_when_set() -> None:
     result = default_order_event_time(po_number="PO-0001", invoice_date=date(2026, 6, 13), now=_NOW)
-    assert result == _NOW
+    assert result == datetime(2026, 6, 13, 12, 0, tzinfo=UTC)
+
+
+def test_order_without_invoice_date_uses_now() -> None:
+    assert default_order_event_time(po_number="PO-0001", invoice_date=None, now=_NOW) == _NOW

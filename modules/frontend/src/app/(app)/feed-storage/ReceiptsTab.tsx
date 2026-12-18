@@ -92,6 +92,7 @@ export function ReceiptsTab({
   const [uploadBarnId, setUploadBarnId] = useState("");
   const [uploadBinId, setUploadBinId] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const [receiveDrafts, setReceiveDrafts] = useState<
@@ -242,6 +243,7 @@ export function ReceiptsTab({
         body: { filename: file.name, content_base64 },
       });
       if (fileRef.current) fileRef.current.value = "";
+      setSelectedFileName(null);
       onSuccess(fs.receiptsOpenIntake);
       await loadData();
     } catch (err) {
@@ -283,74 +285,83 @@ export function ReceiptsTab({
 
   return (
     <div className="space-y-6">
-      <form onSubmit={(e) => void onUploadReceipt(e)} className="vp-panel space-y-4">
-        <header className="space-y-1">
+      <form
+        onSubmit={(e) => void onUploadReceipt(e)}
+        className="grid w-full min-w-0 gap-x-4 gap-y-5 vp-panel sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <header className="space-y-1 sm:col-span-2 lg:col-span-3">
           <h3 className="text-base font-semibold tracking-tight">{fs.receiptsUploadHeading}</h3>
-          <p className="text-xs text-ink-muted leading-relaxed">{fs.receiptsUploadHelp}</p>
+          <p className="text-xs text-ink-muted leading-relaxed text-pretty">{fs.receiptsUploadHelp}</p>
         </header>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <FormField label={fs.receiptsSupplier}>
-            <Select
-              required
-              value={supplierId}
-              onChange={(e) => setSupplierId(e.target.value)}
-              className="vp-input w-full min-h-10 px-2.5 py-2 text-sm"
-            >
-              <option value="">{t.common.select}</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code} — {s.name}
+        <FormField label={fs.receiptsSupplier} description={fs.receiptsSupplierHelp}>
+          <Select
+            required
+            value={supplierId}
+            onChange={(e) => setSupplierId(e.target.value)}
+            className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+          >
+            <option value="">{t.common.select}</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} — {s.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField label={fs.barnFilter} description={fs.receiptsBarnHelp}>
+          <Select
+            required
+            value={uploadBarnId}
+            onChange={(e) => setUploadBarnId(e.target.value)}
+            className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+          >
+            {activeBarns.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.code} — {b.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField label={fs.receiptsDestBin} description={fs.receiptsDestBinHelp}>
+          <Select
+            value={uploadBinId}
+            onChange={(e) => setUploadBinId(e.target.value)}
+            className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+          >
+            <option value="">{fs.receiptsAutoBin}</option>
+            {eligibleBins
+              .filter((row) => !uploadBarnId || row.barn.id === uploadBarnId)
+              .map(({ bin }) => (
+                <option key={bin.id} value={bin.id}>
+                  {bin.code} — {bin.name} ({bin.storage_kind ?? "general"})
                 </option>
               ))}
-            </Select>
-          </FormField>
-          <FormField label={fs.barnFilter}>
-            <Select
-              required
-              value={uploadBarnId}
-              onChange={(e) => setUploadBarnId(e.target.value)}
-              className="vp-input w-full min-h-10 px-2.5 py-2 text-sm"
-            >
-              {activeBarns.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.code} — {b.name}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField label={fs.receiptsDestBin}>
-            <Select
-              value={uploadBinId}
-              onChange={(e) => setUploadBinId(e.target.value)}
-              className="vp-input w-full min-h-10 px-2.5 py-2 text-sm"
-            >
-              <option value="">{fs.receiptsAutoBin}</option>
-              {eligibleBins
-                .filter((row) => !uploadBarnId || row.barn.id === uploadBarnId)
-                .map(({ bin }) => (
-                  <option key={bin.id} value={bin.id}>
-                    {bin.code} — {bin.name} ({bin.storage_kind ?? "general"})
-                  </option>
-                ))}
-            </Select>
-          </FormField>
-          <FormField label={fs.receiptsPdfFile}>
+          </Select>
+        </FormField>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <FormField label={fs.receiptsPdfFile} description={fs.receiptsPdfHelp}>
             <input
               ref={fileRef}
               required
               type="file"
               accept="application/pdf,.pdf"
-              className="vp-input w-full min-h-10 px-2.5 py-1.5 text-sm"
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm file:mr-3 file:border-0 file:bg-teal-soft file:px-2.5 file:py-1 file:text-teal-deep"
+              onChange={(e) => setSelectedFileName(e.target.files?.[0]?.name ?? null)}
             />
           </FormField>
         </div>
-        <button
-          type="submit"
-          disabled={uploading || !supplierId || !uploadBarnId}
-          className="vp-btn-primary px-4 py-2 text-sm font-medium disabled:opacity-50"
-        >
-          {uploading ? t.common.saving : fs.receiptsUploadOpen}
-        </button>
+        <div className="flex items-center gap-3 border-t border-line/70 pt-4 sm:col-span-2 lg:col-span-3">
+          <button
+            type="submit"
+            disabled={uploading || !supplierId || !uploadBarnId}
+            className="vp-btn-primary min-h-11 px-5 py-2 text-sm font-medium disabled:opacity-40"
+          >
+            {uploading ? t.common.saving : fs.receiptsUploadOpen}
+          </button>
+          {selectedFileName ? (
+            <span className="min-w-0 truncate text-xs text-ink-muted">{selectedFileName}</span>
+          ) : null}
+        </div>
       </form>
 
       <section className="vp-panel space-y-3">

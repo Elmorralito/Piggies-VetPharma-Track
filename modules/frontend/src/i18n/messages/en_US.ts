@@ -951,10 +951,12 @@ export const en_US = {
     accessDeniedTitle: "Suppliers access required",
     accessDeniedGuidance:
       "You need the inventory manager role or the suppliers.manage permission to open this screen.",
+    tabCreate: "Create",
+    tabBrowse: "Search & list",
     register: "Register supplier",
     registerHelp: "Create a supplier, then select it when creating catalog items or purchase orders.",
     created: "Supplier registered.",
-    exists: "That supplier code already exists. Use another code, or reactivate it in the list below.",
+    exists: "That supplier code already exists. Use another code, or reactivate it under Search & list.",
     namePlaceholder: "Supplier name",
     identificationNumber: "Identification number",
     identificationNumberHelp: "Tax or registry number, such as a NIT or RUC. Leave blank if you do not have it.",
@@ -997,7 +999,8 @@ export const en_US = {
     actionDelete: "Delete supplier",
     listHeading: "Registered suppliers",
     empty:
-      "No suppliers yet. Register one above, then pick it on catalog items and purchase orders.",
+      "No suppliers yet. Use Create to register one, then pick it on catalog items and purchase orders.",
+    emptyCta: "Register supplier",
     confirmDelete:
       "Delete supplier “{label}”? Only unused suppliers can be removed — catalog items, orders, or receipts that reference it will block deletion.",
     inactiveBadge: "inactive",
@@ -1259,7 +1262,13 @@ export const en_US = {
     receiveIntro:
       "Record goods arriving at the working barn/bin. Only confirmed PO lines appear here — stock always comes from a PO receive.",
     arrivalLocation: "Arrival location",
-    noOrdersYet: "No purchase orders yet. Create one above.",
+    noOrdersYet: "No purchase orders yet. Use Create to add one.",
+    emptyOrdersCta: "Create purchase order",
+    emptyRequestsCta: "Submit request",
+    emptyReceiveCta: "Go to Orders",
+    ordersTabCreate: "Create",
+    ordersTabBrowse: "Search & list",
+    receivableLinesTitle: "Confirmed lines ready to receive",
     noReceivableLines: "No confirmed lines to receive. Confirm a PO on the Orders tab first.",
     loadingReceivableLines: "Loading confirmed lines…",
     goToReceive: "Receive arrival →",
@@ -1762,7 +1771,8 @@ export const en_US = {
     windowHintAlert: "Uses the alert moving window saved in the band settings above (granularity × lookback).",
     windowHintDay: "From the earliest purchase through today, with daily columns (or finer if available).",
     windowHintWeek: "From the earliest purchase through today, with weekly columns by default.",
-    windowHintMonth: "Pick every month on record, or only the last 1–12 months through today.",
+    windowHintMonth:
+      "Pick every month on record (monthly columns by default), or only the last 1–12 months through today.",
     windowHintRange: "Pick an exact from/to range. Columns stay readable for the span you choose.",
     windowHintBucket: "Finer grouping adds more columns; coarser grouping rolls periods up.",
     windowActiveSummary: "Showing {from} → {to}, grouped by {bucket}.",
@@ -2199,9 +2209,16 @@ export const en_US = {
     receiptsUploadHelp:
       "Creates a feed-scoped receipt import and filters destination bins by the site/barn storage mode before any stock posts.",
     receiptsSupplier: "Supplier",
+    receiptsSupplierHelp:
+      "Supplier on the invoice. A name printed on the PDF does not replace this choice.",
+    receiptsBarnHelp:
+      "Barn context for this feed receipt. Destination bins are filtered by that barn's storage mode.",
     receiptsDestBin: "Target destination bin (optional)",
+    receiptsDestBinHelp:
+      "Optional preferred bin for later receiving. Leave blank to choose during intake review.",
     receiptsAutoBin: "Choose later during review",
     receiptsPdfFile: "Invoice PDF",
+    receiptsPdfHelp: "One PDF, up to 10 MB and 40 pages. The original file is stored as evidence.",
     receiptsUploadOpen: "Upload & review in Intake",
     receiptsConfirmedHeading: "Confirmed feed purchase orders ready to receive",
     receiptsNoConfirmed: "No confirmed or partially received purchase orders with feed items right now.",

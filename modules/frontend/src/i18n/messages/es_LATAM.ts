@@ -973,12 +973,14 @@ export const es_LATAM: MessageCatalog = {
     accessDeniedTitle: "Se requiere acceso a proveedores",
     accessDeniedGuidance:
       "Necesitas el rol de gestor de inventario o el permiso suppliers.manage para abrir esta pantalla.",
+    tabCreate: "Crear",
+    tabBrowse: "Buscar y listar",
     register: "Registrar proveedor",
     registerHelp:
       "Crea un proveedor y luego selecciónalo al crear artículos del catálogo u órdenes de compra.",
     created: "Proveedor registrado.",
     exists:
-      "Ese código de proveedor ya existe. Usa otro código, o reactiva el existente en la lista de abajo.",
+      "Ese código de proveedor ya existe. Usa otro código, o reactiva el existente en Buscar y listar.",
     namePlaceholder: "Nombre del proveedor",
     identificationNumber: "Número de identificación",
     identificationNumberHelp: "NIT, RUC u otro registro. Déjalo en blanco si no lo tienes.",
@@ -1022,7 +1024,8 @@ export const es_LATAM: MessageCatalog = {
     actionDelete: "Eliminar proveedor",
     listHeading: "Proveedores registrados",
     empty:
-      "Aún no hay proveedores. Registra uno arriba; luego selecciónalo en artículos del catálogo y órdenes de compra.",
+      "Aún no hay proveedores. Usa Crear para registrar uno; luego selecciónalo en artículos del catálogo y órdenes de compra.",
+    emptyCta: "Registrar proveedor",
     confirmDelete:
       "¿Eliminar el proveedor “{label}”? Solo se pueden quitar proveedores sin uso — artículos, órdenes o recepciones que lo referencien bloquearán el borrado.",
     inactiveBadge: "inactivo",
@@ -1292,7 +1295,13 @@ export const es_LATAM: MessageCatalog = {
     receiveIntro:
       "Registra la mercancía que llega al galpón/tolva de trabajo. Solo aparecen líneas de OC confirmadas — el stock siempre entra por un recibo de OC.",
     arrivalLocation: "Ubicación de llegada",
-    noOrdersYet: "Aún no hay órdenes de compra. Crea una arriba.",
+    noOrdersYet: "Aún no hay órdenes de compra. Usa Crear para agregar una.",
+    emptyOrdersCta: "Crear orden de compra",
+    emptyRequestsCta: "Enviar solicitud",
+    emptyReceiveCta: "Ir a Órdenes",
+    ordersTabCreate: "Crear",
+    ordersTabBrowse: "Buscar y listar",
+    receivableLinesTitle: "Líneas confirmadas listas para recibir",
     noReceivableLines: "No hay líneas confirmadas para recibir. Confirma una OC en la pestaña Órdenes primero.",
     loadingReceivableLines: "Cargando líneas confirmadas…",
     goToReceive: "Ir a recibir →",
@@ -1806,7 +1815,8 @@ export const es_LATAM: MessageCatalog = {
       "Usa la ventana móvil de alertas guardada arriba (granularidad × periodos de mirada).",
     windowHintDay: "Desde la compra más antigua hasta hoy, con columnas diarias (o más finas si hay).",
     windowHintWeek: "Desde la compra más antigua hasta hoy, con columnas semanales por defecto.",
-    windowHintMonth: "Elige todos los meses registrados, o solo los últimos 1–12 meses hasta hoy.",
+    windowHintMonth:
+      "Elige todos los meses registrados (columnas mensuales por defecto), o solo los últimos 1–12 meses hasta hoy.",
     windowHintRange: "Elige un rango exacto desde/hasta. Las columnas se mantienen legibles para ese tramo.",
     windowHintBucket: "Agrupar más fino añade columnas; más grueso resume periodos.",
     windowActiveSummary: "Mostrando {from} → {to}, agrupado por {bucket}.",
@@ -2249,9 +2259,17 @@ export const es_LATAM: MessageCatalog = {
     receiptsUploadHelp:
       "Crea un ingreso enfocado en alimento y filtra las ubicaciones destino según el modo de almacenamiento antes de publicar al libro.",
     receiptsSupplier: "Proveedor",
+    receiptsSupplierHelp:
+      "Proveedor de la factura. El nombre impreso en el PDF no reemplaza esta elección.",
+    receiptsBarnHelp:
+      "Contexto de granja para este ingreso de alimento. Las ubicaciones destino se filtran por el modo de almacenamiento de esa granja.",
     receiptsDestBin: "Ubicación destino (opcional)",
+    receiptsDestBinHelp:
+      "Ubicación preferida opcional para el recibo posterior. Déjala en blanco para elegirla en la revisión de ingreso.",
     receiptsAutoBin: "Elegir luego durante la revisión",
     receiptsPdfFile: "PDF de factura",
+    receiptsPdfHelp:
+      "Un PDF, hasta 10 MB y 40 páginas. El archivo original se guarda como evidencia.",
     receiptsUploadOpen: "Subir y revisar en Ingreso",
     receiptsConfirmedHeading: "Órdenes de compra de alimento confirmadas por recibir",
     receiptsNoConfirmed: "No hay órdenes de compra confirmadas o recibidas parcialmente con alimento en este momento.",

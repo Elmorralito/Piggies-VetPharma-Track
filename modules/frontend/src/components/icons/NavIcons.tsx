@@ -137,6 +137,22 @@ export function LedgerIcon(props: IconProps) {
   );
 }
 
+/** Correct / amend a ledger entry — struck line + reverse-posting arrow. */
+export function LedgerCorrectionIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <rect x="3.5" y="3.5" width="11.5" height="17" rx="1.5" />
+      <path d="M6.75 8h5" />
+      <path d="M6.75 12h5" />
+      <path d="M6.2 10.85 12.3 13.15" />
+      <path d="M6.75 16.25h3.75" />
+      <path d="M16.25 7.25c2.55.35 4 2.15 4 4.35 0 2.55-1.85 4.4-4.25 4.4" />
+      <path d="M17.85 14.15 16 16.25 14.2 14.35" />
+    </>,
+    props,
+  );
+}
+
 export function ReplenishmentIcon(props: IconProps) {
   return strokeIcon(
     <>
