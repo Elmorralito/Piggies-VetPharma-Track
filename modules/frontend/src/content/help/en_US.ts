@@ -307,7 +307,7 @@ export const help_en: HelpContent = {
     insights: {
       title: "Insights",
       summary:
-        "Management view of what the operation buys, holds, uses, wastes, and lets expire, in quantity and money, for any slice of the organization: site, barn, production stage, product category, product, or supplier.",
+        "Management view of what the operation buys, holds, uses, wastes, and lets expire, in quantity and money, for any slice of the organization: site, barn, production stage, product category, product, or supplier. This guide explains how to read every KPI card, chart, and table on the Panel Insights tabs.",
       audience:
         "Directors and managers with the `insights.view` permission. Money columns also need `insights.cost.view`.",
       sections: [
@@ -317,7 +317,7 @@ export const help_en: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "Insights helps you find where purchasing and stock decisions cost the operation money. Every figure is calculated when you open the page from the ledger, purchase orders, receipts, and lots.",
+              text: "Insights helps you find where purchasing and stock decisions cost the operation money. Every figure is calculated when you open the page from the ledger, purchase orders, receipts, and lots. On the Panel, Insights appears as tabs under the Dashboard title: `Overview`, `Purchasing`, `Month by month`, `Stock`, `Waste`, `Expiry` (Compliance on), `Balance`, and `Deep Analysis` (when cost Insights are allowed).",
             },
             {
               kind: "list",
@@ -326,7 +326,7 @@ export const help_en: HelpContent = {
                 "**Where are we overbought?** Products whose stock lasts longer than the limit your organization set.",
                 "**Where are we short?** Products about to run out, or already out while still in use.",
                 "**What do we lose?** Waste and stock that is about to expire.",
-                "**Are we buying well?** Paid price against agreed price and related purchasing views that your organization has enabled.",
+                "**Are we buying well?** Paid price against agreed price, month-by-month purchase trends, and purchases that rose period over period.",
               ],
             },
           ],
@@ -339,15 +339,16 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "You need the `insights.view` permission, through the `director` role or a custom role. Organization administrators always have it.",
-                "Money (spend, cost, value) needs `insights.cost.view` as well. Without it you see the same pages in quantities only.",
+                "Money (spend, cost, value) needs `insights.cost.view` as well. Without it you see the same pages in quantities only. `Deep Analysis` also needs cost view.",
                 "Your administrator decides which part of the organization you see (see `Your scope`). An empty page says `Nothing in this slice.` The `Scope` line names the whole organization, a limited Insights scope, or the sites on your role.",
                 "Costs come from receipts. A product received through Procurement has a cost.",
+                "Administrators choose which tabs appear. A missing tab is usually turned off under Admin → Insights, not a bug.",
               ],
             },
             {
               kind: "note",
               tone: "tip",
-              text: "Open `Insights` from the tabs on the Panel, or land on `/insights` after sign-in when your organization sets that landing for your role.",
+              text: "Open Insights from the tabs on the Panel (`/`), or land on `/insights` after sign-in when your organization sets that landing for your role.",
             },
           ],
         },
@@ -370,92 +371,207 @@ export const help_en: HelpContent = {
             {
               kind: "note",
               tone: "note",
-              text: "Scope is checked on the server every time a page loads. Changing it takes effect on your next page load.",
+              text: "Scope is checked on the server every time a page loads. Changing it takes effect on your next page load. When money is hidden for your role, the page still loads and a `Money is hidden for your role.` note appears.",
             },
           ],
         },
         {
           id: "filters",
-          title: "Filters, grouping, and time",
+          title: "Chrome, filters, and time",
           blocks: [
+            {
+              kind: "subheading",
+              text: "Page actions",
+            },
+            {
+              kind: "list",
+              items: [
+                "`Save this page as PDF` prints the current tab as it looks, then the other enabled tabs, so you can keep a file from the browser print dialog.",
+                "`Export CSV` needs `insights.export` and downloads the rows and money columns you can see for this tab. The download is recorded.",
+                "`Configure Insights` opens Admin Insights when your role may configure or assign scope.",
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Filter fields",
+            },
             {
               kind: "fields",
               rows: [
+                { name: "Show filters / Hide filters", required: false, text: "Expands or collapses the shared filter panel. The summary line under the tabs always names what is active." },
                 { name: "Site", required: false, text: "One site, or all sites in your scope." },
                 { name: "Barn", required: false, text: "One barn. Some purchasing figures exist only per site." },
                 { name: "Stage", required: false, text: "Production stage taken from the location." },
                 { name: "Category", required: false, text: "Product class, for example medical products or supplies." },
                 { name: "Product", required: false, text: "One catalog item." },
                 { name: "Supplier", required: false, text: "One supplier." },
-                { name: "Group by", required: false, text: "The dimension used for rows on pages that support it." },
-                { name: "Range", required: false, text: "Month cut or custom `From` / `To` dates." },
-                { name: "Bucket", required: false, text: "Day, week, month, quarter, or year for trend buckets." },
+                { name: "Group by", required: false, text: "The dimension used for rows on Purchasing, Stock, and Waste. Overview and Month by month do not group." },
+                { name: "Month cut", required: false, text: "A calendar month. Headers mark `open` (still running through today), `closed` (finished), or `partial` (custom range that does not fill a month)." },
+                { name: "From / To", required: false, text: "Custom date range instead of a month cut." },
+                { name: "Bucket", required: false, text: "Day, week, month, quarter, or year for trend sparks and series where the API buckets history." },
                 { name: "Currency", required: false, text: "Keep money figures in one currency. Amounts in different currencies are never added together." },
+                { name: "Clear", required: false, text: "Drops filter query params and returns to the default horizon." },
               ],
             },
             {
               kind: "list",
               items: [
                 "Every filter is part of the page address. Bookmark it, share it, or use Back to return to the same view.",
-                "`Save this view` stores the current filters for you on the server. Share it only if you can configure Insights. `Delete view` removes a view you own. Another person sees a shared view, and cannot change or delete it.",
+                "When use is not recorded in the organization, a banner says consumed figures mirror receipts.",
+                "Stock also offers a `Scenario` block for cover limits on this view only (see Stock).",
               ],
             },
           ],
         },
         {
-          id: "expiry",
-          title: "Expiry exposure",
-          access: MODULE_ACCESS.insightsExpiry,
+          id: "reading-kpis",
+          title: "How to read KPI cards",
           blocks: [
             {
               kind: "p",
-              text: "With Compliance on, `Expiry` shows the value of stock expiring inside your windows and the value already expired. The screen lists `Lots without an expiry date` so a feed lot received without a date is never hidden. Windows are set in Admin → `Expiry exposure`. The daily expiry scan uses the same horizon.",
+              text: "Most Insights tabs open with a `Key figures` strip (and Overview also has `Stock pressure`). Each card is meant to be scanned top to bottom before you open a table.",
             },
             {
-              kind: "list",
-              items: [
-                "Each window is `Within {days} days`. Money is on-hand quantity times what was paid for that lot, kept separate per currency.",
-                "Dated feed lots stay out of those windows until an administrator turns on `expiry_include_feed`.",
-                "The Panel lists lots inside the first window, with links to `Open transfers` and `Record consumption` for that product and site.",
+              kind: "fields",
+              rows: [
+                { name: "Section title + ?", required: true, text: "Names the strip. Hover or focus `?` for a short definition of what the strip measures under the current filters." },
+                { name: "Label", required: true, text: "The measure name (`Received`, `Waste rate`, `Out of stock`, …)." },
+                { name: "Spark line", required: false, text: "Mini trend oldest → newest when the API returns a series of at least two buckets. Decorative; the big number and delta carry the values." },
+                { name: "Value", required: true, text: "Primary figure: money, percent, ratio, place count, or an em dash when empty." },
+                { name: "Delta", required: false, text: "Change versus the previous span of equal length (`↑` / `↓` / `→` percent, or money vs prior). Color follows direction; the arrow is never the only cue." },
+                { name: "Detail", required: false, text: "Secondary line: movement or place counts, `Above target`, extra currencies (`Also …`), or notes." },
+                { name: "Tone", required: false, text: "Card edge uses neutral, ok, warn, risk, or excess so pressure and healthy flow read differently at a glance." },
               ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Cards refresh when filters change. Which Overview cards appear follows Admin → Insights display settings (`received_spend`, `consumed_cost`, `excess_value`, `waste`, quantity variants, and related codes).",
             },
           ],
         },
         {
           id: "overview-page",
-          title: "Overview page",
+          title: "Overview tab",
           blocks: [
             {
               kind: "p",
-              text: "The measures your administrator chose appear in one table: the name, the money kept in each currency, and a count of movements or places.",
+              text: "`Overview` is the home scorecard for the filtered period. Read the attention chips first, then the KPI strips, then the cover tables and purchase tables below.",
+            },
+            {
+              kind: "subheading",
+              text: "Needs attention",
             },
             {
               kind: "list",
               items: [
-                "`Received`: what was paid on receipts in the range.",
-                "`Consumed`: what was used, valued at the cost of the lots it came from. If use is not recorded, consumed follows receipts.",
-                "`Excess stock`, `At risk`, and `Out of stock`: places beyond the cover limit, inside the short-cover band, or already at zero with recent use.",
-                "`Waste`: what was written off in the range. The rate against the target is on the Waste page.",
-                "`Turnover`: consumed cost divided by the average inventory value at each month-end in the range. The 6–12 band is a yearly comparison, not a second calculation.",
+                "Appears when any place is out of stock, at risk, or has waste movements in range.",
+                "Chips show `Out of stock`, `At risk`, and `Waste` with counts or money.",
+                "`Open in Balance` and `Open in Expiry` jump to the detailed tabs without clearing your filters where they still apply.",
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Stock pressure",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Out of stock", required: false, text: "Places with zero on hand while the product is still in use." },
+                { name: "At risk", required: false, text: "Places whose days of cover sit below the at-risk minimum." },
+                { name: "Excess stock", required: false, text: "Places above the excess cover limit; may show money tied up plus the place count." },
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Key figures",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Received", required: false, text: "What was paid on receipts in the range, with movement count, prior-period delta, and spark when series exist." },
+                { name: "Consumed", required: false, text: "What was used, valued at lot cost. Hidden when consumption mirrors receipts; then a proxy note explains it." },
+                { name: "Waste", required: false, text: "Write-off cost in the range and movement count." },
+                { name: "Turnover", required: false, text: "Consumed cost ÷ average inventory value at month-ends in the range. A full year is often compared with 6–12; that band is a comparison, not a second formula." },
+                { name: "Reporting currency", required: false, text: "Converted Received / Consumed / Waste totals when an administrator set a reporting currency. Lists currencies with no rate instead of inventing a conversion." },
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Cover tables",
+            },
+            {
+              kind: "list",
+              items: [
+                "`Excess stock` and `At risk` tables list product, site, days of cover, status, and `Open orders` when Procurement is in your role.",
+                "Status badges match Stock: Healthy, Excess stock, At risk, Out of stock.",
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Purchase tables on Overview",
+            },
+            {
+              kind: "list",
+              items: [
+                "`Purchases that rose` lists products whose ordered quantity increased period over period (see that section).",
+                "`Purchases and what was used` shows purchase-order lines and how those lots were used (same table as Purchasing).",
               ],
             },
           ],
         },
         {
           id: "purchasing",
-          title: "Purchasing",
+          title: "Purchasing tab",
           blocks: [
             {
               kind: "subheading",
-              text: "Spend",
+              text: "KPI strip",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Committed", required: true, text: "Quantity × agreed price on confirmed purchase-order lines. Cancelled orders and lines are left out. Detail is movement count; spark and delta compare to the prior equal span." },
+                { name: "Received", required: true, text: "Quantity × the price actually paid on receipts in range." },
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Purchases and what was used",
+            },
+            {
+              kind: "p",
+              text: "Each row is one purchase-order line. Used, wasted, and still on hand are the lots that line created. Use column prefs and filters to reorder, hide, or search columns.",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Purchase order", required: true, text: "PO number and line." },
+                { name: "Product / Supplier / Site", required: true, text: "Catalog and place identity for the line." },
+                { name: "Ordered / Received", required: true, text: "Quantities on the line and what actually arrived." },
+                { name: "Consumed", required: false, text: "Shown when use is recorded; otherwise the table follows the receipt proxy." },
+                { name: "Used?", required: false, text: "`Consumed`, `Partly`, `Not consumed`, or `Not received`." },
+                { name: "Waste / Still on hand", required: false, text: "Written off vs remaining from lots created by this line." },
+                { name: "Movements", required: false, text: "Ledger movement count tied to those lots." },
+                { name: "Opportunity", required: false, text: "Suggested next step: purchases that rose, paid more than ordered, buy less, renegotiate, use before expiry, cut waste, or Healthy." },
+                { name: "Tags", required: false, text: "Catalog tags when the column is enabled." },
+              ],
+            },
+            {
+              kind: "note",
+              tone: "warn",
+              text: "Rows highlight when the line is overbought or paid above the agreed price beyond tolerance.",
+            },
+            {
+              kind: "subheading",
+              text: "Paid versus ordered",
             },
             {
               kind: "list",
               items: [
-                "`Committed`: quantity × agreed price on confirmed purchase-order lines. Cancelled orders and lines are left out.",
-                "`Received`: quantity × the price actually paid on receipts.",
-                "`Paid versus ordered`: (paid price − agreed price) × received quantity, for a receipt in the same currency as its line. A difference inside your price tolerance (default 2%) is not flagged.",
-                "`Purchases and what was used`: each row is one purchase-order line. Used, wasted, and still on hand are the lots that line created.",
+                "One row per group (from `Group by`) and currency.",
+                "Money is (paid price − agreed price) × received quantity for receipts in the same currency as the line.",
+                "`Above agreed price` appears when the variance exceeds your price tolerance (default 2%).",
               ],
             },
             {
@@ -466,15 +582,85 @@ export const help_en: HelpContent = {
           ],
         },
         {
+          id: "monthly",
+          title: "Month by month tab",
+          blocks: [
+            {
+              kind: "p",
+              text: "`Purchases month by month, by product` shows every registered product as a row and each month in range as a column. Confirmed purchase-order lines are grouped by the order’s purchase date (invoice date; confirmation day when none was recorded).",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Show", required: true, text: "`All`, `Money`, `Quantity`, or `Purchases` (line counts). Money and purchase counts combine across units; quantity lists each unit when a product was bought in more than one." },
+                { name: "Find a product", required: false, text: "Filters rows by code, name, or tag." },
+                { name: "Hide products with no purchases", required: false, text: "Hides rows that are all dashes in the visible months." },
+                { name: "Download", required: false, text: "CSV or Excel of the filtered table." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "Month headers mark `open` or `closed`. An open month runs through today and can still change.",
+                "Each month cell shows its change against the month before (`new`, or ▲/▼ percent) for money and purchase counts.",
+                "A dash means that product was not bought in that month. The Total column sums the visible metrics across months.",
+                "The footer counts how many of the registered products are shown after search and empty filters.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "bought-ahead",
+          title: "Purchases that rose",
+          blocks: [
+            {
+              kind: "p",
+              text: "A product is listed when the ordered quantity rose from one month to the next. On Balance with a weekly window, Weeks compares one week with the next. The block appears on Overview and links from Balance when you scrub or pin a chart period.",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Previous / Later", required: true, text: "Ordered quantity in the earlier period and the later period." },
+                { name: "Increase", required: true, text: "Signed quantity badge: positive (rose), zero, or negative. Tone matches Balance band chips (over / within / under)." },
+                { name: "Money", required: false, text: "Committed spend associated with the later period when cost is visible." },
+                { name: "Product / Site / UoM", required: true, text: "Where the rise happened." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "When linked from Balance, the table filters to rises around the chart period under your cursor (or pinned focus). Rows for the charted product sort first; other sites and products that rose into the same period stay listed for comparison.",
+                "An empty focus state means no purchase rose into or out of that period in the window.",
+              ],
+            },
+          ],
+        },
+        {
           id: "stock",
           title: "Stock and cover",
           blocks: [
             {
+              kind: "subheading",
+              text: "KPI strip",
+            },
+            {
               kind: "fields",
               rows: [
-                { name: "On hand", required: false, text: "Current stock in scope, summed from the ledger." },
-                { name: "Days of cover", required: false, text: "How long that stock lasts at recent daily use." },
-                { name: "Status", required: false, text: "`Excess stock`, `At risk`, `Out of stock`, or within the limits." },
+                { name: "On hand", required: true, text: "Inventory value in scope (when cost is visible) plus the place count." },
+                { name: "Excess stock / At risk / Out of stock", required: false, text: "Place counts by status; cards appear only when that status has at least one row." },
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Days of cover table",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Product / Site", required: true, text: "Place identity. Group by site, barn, stage, or product changes the grain of rows." },
+                { name: "On hand", required: true, text: "Quantity and UoM from the ledger." },
+                { name: "Days of cover", required: true, text: "On hand ÷ average daily use for the organization’s (or scenario) basis." },
+                { name: "Status", required: true, text: "`Healthy`, `Excess stock`, `At risk`, or `Out of stock`." },
               ],
             },
             {
@@ -482,7 +668,8 @@ export const help_en: HelpContent = {
               items: [
                 "At risk means fewer days of cover than the minimum (default 14). Excess means more than the maximum (default 90).",
                 "Out of stock means nothing left while the product is still being used.",
-                "`Scenario` lets you try other cover limits on this page. It is not saved for anyone else.",
+                "`Scenario` lets you try other at-risk days, excess days, and daily-use basis on this page. It is not saved for others until you choose `Save as default` (configure permission).",
+                "Long lists show the first page of rows with a count of the rest; PDF print expands every row.",
               ],
             },
             {
@@ -497,29 +684,219 @@ export const help_en: HelpContent = {
           title: "Waste and adjustments",
           blocks: [
             {
+              kind: "subheading",
+              text: "KPI strip",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Waste", required: true, text: "Write-off cost (quantity × lot cost) kept separate per currency, plus movement count and prior-period delta." },
+                { name: "Waste rate · {currency}", required: false, text: "Waste cost ÷ (consumed cost + waste cost). Detail shows `Above target` when the rate exceeds the organization target (default 3%)." },
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Reasons table",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Group by", required: true, text: "Site, barn, stage, item, or supplier depending on the filter." },
+                { name: "Count", required: true, text: "Waste movements in the group." },
+                { name: "Reasons", required: true, text: "Codes recorded on the movements: Cold chain break, Contaminated, Damaged, Expired, Spill." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "expiry",
+          title: "Expiry exposure",
+          access: MODULE_ACCESS.insightsExpiry,
+          blocks: [
+            {
+              kind: "p",
+              text: "With Compliance on, `Expiry` shows the value of stock expiring inside your windows and the value already expired. Windows are set in Admin → `Expiry exposure`. The daily expiry scan uses the same horizon.",
+            },
+            {
+              kind: "subheading",
+              text: "KPI strip",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Expiring", required: false, text: "Lot count (and money when visible) inside the configured windows." },
+                { name: "Expired lots", required: false, text: "Lots already past expiry, with money when visible." },
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Expiry exposure chart",
+            },
+            {
               kind: "list",
               items: [
-                "Waste cost is quantity × the cost of the lot it came from, kept separate per currency.",
-                "`Waste rate` is waste cost ÷ (consumed cost + waste cost). It is flagged when it is above the target (default 3%).",
-                "Each row names the reason recorded on the movement: `Cold chain break`, `Contaminated`, `Damaged`, `Expired`, or `Spill`.",
+                "Horizontal bars for each `Within {days} days` window, then `Expired lots`, then `Lots without an expiry date`.",
+                "Money is on-hand quantity times what was paid for that lot, kept separate per currency.",
+                "Dated feed lots stay out of the windows until an administrator turns on `expiry_include_feed`. Lots without a date are never hidden.",
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Lots closest to expiry",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Lot / Product / Site", required: true, text: "Identity of the lot and where it sits." },
+                { name: "Days left", required: true, text: "Calendar days until expiry (negative when expired)." },
+                { name: "Status", required: true, text: "`Healthy`, `Expiring`, or `Expired`." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "Expiring rows offer `Open transfers` and `Record consumption` when those modules are in your role.",
+                "The Panel triage list shows lots inside the first window, with `See all {n} lots in this window` linking here.",
               ],
             },
           ],
         },
         {
           id: "balance",
-          title: "Balance",
+          title: "Balance tab",
           blocks: [
             {
               kind: "p",
-              text: "Balance is the ordered, received, and consumed chart against a moving-average band. Above-band alerts show while the period is still open. Below-band alerts show for the last closed period.",
+              text: "Balance compares ordered, received, and consumed quantities per product and site against a moving-average band. Received is supplier receipts plus transfers in. Above-band alerts show while the period is still open; below-band alerts show for the last closed period.",
+            },
+            {
+              kind: "subheading",
+              text: "Alert chips and window summary",
             },
             {
               kind: "list",
               items: [
-                "A row without enough closed periods is `without a baseline yet`. Alerts start after the lookback (default 3 periods).",
-                "The band width is the organization setting unless a site, category, or product override applies. An alert row shows where the width came from.",
+                "Chips count rows above band and below band in the loaded data.",
+                "The summary reads like `3-period monthly moving average · band ±25%` — that is the balance window driving alerts and the shaded band on the charts.",
+                "`Save my dashboard` stores your Balance filters and chart window for this browser user.",
               ],
+            },
+            {
+              kind: "subheading",
+              text: "Balance filters",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Period", required: true, text: "`Current (in progress)` or `Last complete`." },
+                { name: "Site / Product / Tags", required: false, text: "Narrow which rows load." },
+                { name: "Show", required: false, text: "Which metrics appear in the table: all, purchase orders, received, consumed, or consume/purchase ratio only." },
+                { name: "Alerts only", required: false, text: "Hides rows that are within band." },
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Chart time window",
+            },
+            {
+              kind: "list",
+              items: [
+                "`Alert` uses the moving window saved in the band settings (granularity × lookback).",
+                "`Days` / `Weeks` / `Months` run from earliest purchase through today, or last 1–12 months.",
+                "`Custom dates` uses From/To. `Group columns by` sets day, week, or month buckets.",
+                "`All in view` resets Balance zoom so both charts show every period in the window.",
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Balance history chart",
+            },
+            {
+              kind: "list",
+              items: [
+                "Purchase orders and receipts plot up; consumption plots down. Each side of the axis fits typical values so a huge receipt does not crush the burn band; tips mark outliers.",
+                "`Y scale`: `Totals` (absolute UoM), `% baseline` (0% = moving-average consumption; shaded normal burn about −75% to −125%), `PoP Δ` / `PoP %` (period-over-period change), or `Log`.",
+                "Scrub or arrow-key through periods; click pins focus. Magnify periods with zoom; drag the height handle to resize.",
+                "Chart alerts call out consumption spikes, under-consumption, replenishment below expected, and overdue reorder cycles.",
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Purchases chart",
+            },
+            {
+              kind: "list",
+              items: [
+                "Every period in the window is a column (zero when nothing was ordered), using the invoice date (or confirmation date).",
+                "Toggle `Qty` vs `Amount`. The solid line is the trend; the shaded band matches the alert moving-average window.",
+                "Bars read as under / on / over the trend relative to that band.",
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "By product and site table",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Product / Site", required: true, text: "Row identity. Tags column optional." },
+                { name: "Period start / end", required: true, text: "The alert period for the row (or the chart-focused period while scrubbing)." },
+                { name: "Purchase dates", required: false, text: "Invoice or confirmation dates contributing to orders in the period." },
+                { name: "Purchase orders / Received / Consumed / Consume / purchase", required: false, text: "Metric columns with band status chips and expected lower–upper range." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "While you scrub or pin the chart, the focused product row shows that period’s figures; other rows stay visible but quieter.",
+                "Received may split into Suppliers vs Transfers in.",
+                "A row without enough closed periods is `Not enough history`. Alerts start after the lookback (default 3 periods). Band width comes from the organization unless a site, category, or product override applies — the row shows provenance.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "deep-analysis",
+          title: "Deep Analysis",
+          blocks: [
+            {
+              kind: "p",
+              text: "`Deep Analysis` runs a fixed, objective analysis on the data that feeds your organization’s active Insights reports — not on the current chart or saved view alone. It needs `insights.cost.view` and the tab enabled. Findings cite the rule and the numbers behind them.",
+            },
+            {
+              kind: "subheading",
+              text: "Configure and run",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Active reports included", required: true, text: "Only reports enabled in Insights configuration are used. Overview stays on; others follow admin toggles (Expiry needs Compliance)." },
+                { name: "Place and horizon", required: false, text: "Site, barn, stage, month cut or From/To, and optional Stock scenario fields." },
+                { name: "Balance window and band", required: false, text: "When Balance is enabled, these set the analysis window if From/To are empty." },
+                { name: "Bypass cache and recompute", required: false, text: "Forces a fresh run instead of a cached snapshot." },
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "How to read the result",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Consensus badge", required: true, text: "`Confirmed Critical`, `Confirmed Warning`, `Divergent — Watch`, or `Healthy`." },
+                { name: "Primary bottleneck", required: true, text: "The main problem class (stock-out, excess, waste rate, bought ahead, purchase price variance, near expiry, or none)." },
+                { name: "Recommended action", required: true, text: "Disposition such as expedite a PO, transfer from excess, renegotiate, prioritize FEFO, hold and verify, or no intervention." },
+                { name: "Ensemble risk", required: true, text: "Combined risk score with an escalation signal bar." },
+                { name: "Inferred alerts", required: false, text: "Title, severity (Critical / Warning / Info), explanation, action, and exposure money." },
+                { name: "Key insights", required: false, text: "Headline, sentiment (Positive / Negative / No signal), narrative, and impact money." },
+                { name: "Aspect signals", required: false, text: "Overall health plus financial performance, demand & consumption, operations & supply, and near-term outlook, with probability bars." },
+                { name: "Kev-flagged distressed sites", required: false, text: "Per-site health when the analysis breaks sites out." },
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "If the run fails, core Insights tables remain available. A cached badge means you are looking at a previous successful snapshot.",
             },
           ],
         },
@@ -528,11 +905,24 @@ export const help_en: HelpContent = {
           title: "Statuses and alerts",
           blocks: [
             {
+              kind: "statuses",
+              rows: [
+                { status: "Above band", text: "Period quantity is higher than the upper edge of the moving-average band." },
+                { status: "Below band", text: "Quantity is lower than the band on a closed period." },
+                { status: "Within band", text: "Normal for that metric." },
+                { status: "Not enough history", text: "Too few completed periods to compute an average." },
+                { status: "Healthy / Excess / At risk / Out of stock", text: "Cover statuses on Stock and Overview cover tables." },
+                { status: "Healthy / Expiring / Expired", text: "Lot statuses on Expiry." },
+                { status: "Above agreed price", text: "Paid-versus-ordered variance beyond tolerance." },
+                { status: "Above target", text: "Waste rate above the organization target." },
+              ],
+            },
+            {
               kind: "list",
               items: [
                 "While a period is open, only above-band alerts are raised. Below-band alerts appear once the period closes.",
-                "Card codes for Insights: `received_spend`, `consumed_cost`, `excess_value`, `waste`, `expiring`, `received_qty`, `consumed_qty`, `excess_cover`, `waste_qty`, `expiring_lots`.",
-                "Card codes for the Panel: `alerts_above`, `alerts_below`, `stock_outs`, `replenishment_or_baseline`, `insufficient_history`.",
+                "Card codes for Insights display settings: `received_spend`, `consumed_cost`, `excess_value`, `waste`, `expiring`, `received_qty`, `consumed_qty`, `excess_cover`, `waste_qty`, `expiring_lots`.",
+                "Card codes for the Panel triage: `alerts_above`, `alerts_below`, `stock_outs`, `replenishment_or_baseline`, `insufficient_history`.",
               ],
             },
           ],
@@ -545,7 +935,7 @@ export const help_en: HelpContent = {
               kind: "steps",
               items: [
                 "Open the alert. The text names the band or the cover limit and the next step.",
-                "Follow the link. It opens Procurement, Transfers, Consumption, the ledger, or the product with the product and site already filled in.",
+                "Follow the link. It opens Procurement, Transfers, Consumption, the ledger, Balance, or the product with the product and site already filled in.",
                 "If the module is off or not in your role, the link explains that and stops.",
               ],
             },
@@ -553,11 +943,11 @@ export const help_en: HelpContent = {
         },
         {
           id: "saved-views",
-          title: "Saved views",
+          title: "Saved views and export",
           blocks: [
             {
               kind: "p",
-              text: "`Save this view` stores the current filters for you. Share it only if you can configure Insights; then other people in the organization see it. `Delete view` removes a view you own. `Export CSV` needs `insights.export` and downloads the same rows and money columns you can see. The download is recorded.",
+              text: "`Save this view` stores the current filters for you. Share it only if you can configure Insights; then other people in the organization see it. `Delete view` removes a view you own. Shared views are read-only for everyone else. `Export CSV` needs `insights.export` and downloads the same rows and money columns you can see. The download is recorded.",
             },
           ],
         },
@@ -568,8 +958,9 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "Organization administrators set defaults, overrides, scope, cards, landing pages, the reporting currency, and configuration files under Admin → Insights.",
-                "Everyone else sees the figures those settings produce. A scenario on Stock changes only your screen.",
+                "Organization administrators set defaults, overrides, scope, cards, landing pages, tab visibility, the reporting currency, and configuration files under Admin → Insights.",
+                "Everyone else sees the figures those settings produce. A scenario on Stock changes only your screen until you save it as default.",
+                "Balance window defaults live under Admin → Balance window; individuals can still save a personal dashboard layout on the Balance tab.",
               ],
             },
           ],
@@ -609,6 +1000,14 @@ export const help_en: HelpContent = {
               kind: "p",
               text: "`Nothing in this slice.` means the filters leave no rows. The `Scope` line says whether you are looking at the whole organization, a limited Insights scope, or the sites on your role. Ask an administrator to review scope when that line is narrower than you expected.",
             },
+            {
+              kind: "subheading",
+              text: "Where is the old Balance table on the home Panel?",
+            },
+            {
+              kind: "p",
+              text: "It lives under the `Balance` tab (and still opens from `View balance` on a triage alert). The address `/counts` redirects there.",
+            },
           ],
         },
       ],
@@ -637,9 +1036,9 @@ export const help_en: HelpContent = {
     dashboard: {
       title: "Dashboard",
       summary:
-        "Your operational home: alerts that need attention today, stock by site and barn, and on-hand at your working location.",
+        "Your operational home on the Panel: triage for what needs attention today, stock by site and barn, on-hand at your working location, and — when you have Insights — the full scorecard tabs for purchases, month-by-month trends, balance, waste, expiry, and deep analysis.",
       audience:
-        "Everyone sees working stock and the stock situation for their sites. Alerts are for inventory managers, approvers, and organization administrators.",
+        "Everyone sees working stock and the stock situation for their sites. Alerts are for inventory managers, approvers, directors, and organization administrators. Insights tabs need `insights.view`.",
       sections: [
         {
           id: "overview",
@@ -648,12 +1047,18 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "**Cards:** alerts above band this period, alerts below band last period, products out of stock, and replenishment requests waiting (when Replenishment is on).",
-                "**Alerts:** one row per product, site, and measure that is outside its usual range, with what to check and a button to act.",
-                "**Stock situation:** on-hand by site, or by barn when you choose, with days of cover.",
+                "**Needs attention cards:** alerts above band this period, alerts below band last period, products out of stock, and replenishment drafts waiting (when Replenishment is on) or products without a baseline yet.",
+                "**Alert list:** one row per product, site, and measure outside its usual range, with guidance and an action.",
+                "**Expiring lots** (Compliance + Insights): lots inside the first expiry window, with links to act.",
+                "**Stock situation:** on-hand by site or barn, with days of cover and status.",
                 "**Working stock:** what is at your working location right now.",
-                "For costs, trends, and purchasing analysis, open `Insights` (if you have access).",
+                "**Insights tabs** (when allowed): Overview, Purchasing, Month by month, Stock, Waste, Expiry, Balance, Deep Analysis — see the Insights guide for how to read every KPI, chart, and table.",
               ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "`Save this page as PDF` on the Panel prints the enabled Insights tabs as a multi-section report. Full reading instructions for those tabs are in the Insights manual.",
             },
           ],
         },
@@ -665,9 +1070,33 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "Working stock appears after you choose a working location in the header.",
-                "Alerts need the `inventory_manager` or `approver` role at a site, or organization administrator. Without them you see that alerts are restricted.",
+                "Alerts need the `inventory_manager` or `approver` role at a site, `insights.view`, or organization administrator. Without them you see that alerts are restricted.",
                 "You see only the sites (and barns) your organization allows you to see.",
+                "Insights tabs appear only when Insights is enabled and your role may view them. Administrators choose which tabs are on.",
               ],
+            },
+          ],
+        },
+        {
+          id: "tabs",
+          title: "Panel tabs",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Overview", required: false, text: "Scorecard: attention chips, stock pressure, key figures, cover tables, purchases that rose, and purchase lines vs use." },
+                { name: "Purchasing", required: false, text: "Committed vs received spend, purchase lines vs use, paid versus ordered." },
+                { name: "Month by month", required: false, text: "Product × month purchase grid with money, quantity, or purchase counts." },
+                { name: "Stock", required: false, text: "Inventory value, cover table, and optional scenario limits." },
+                { name: "Waste", required: false, text: "Waste cost, waste rate vs target, and reasons." },
+                { name: "Expiry", required: false, text: "Expiry exposure chart and lots closest to expiry (Compliance on)." },
+                { name: "Balance", required: false, text: "Ordered / received / consumed vs moving-average band, with history and purchases charts." },
+                { name: "Deep Analysis", required: false, text: "Configured deep financial analysis when cost Insights are allowed." },
+              ],
+            },
+            {
+              kind: "p",
+              text: "Open `Help → Insights` (or the Insights help link from an Insights tab) for the full how-to-read guide for each KPI strip, chart, and table. The sections below cover the home triage rail that is unique to the Panel.",
             },
           ],
         },
@@ -706,9 +1135,19 @@ export const help_en: HelpContent = {
               ],
             },
             {
+              kind: "list",
+              items: [
+                "`Above band` opens Balance with alerts-only for the current period.",
+                "`Below band (last period)` opens Balance for the previous period.",
+                "`Out of stock` opens the Stock tab.",
+                "`Waiting approval` opens Replenishment when that module is on.",
+                "`No baseline yet` counts rows without enough closed periods for a moving average.",
+              ],
+            },
+            {
               kind: "note",
               tone: "tip",
-              text: "Select the ⓘ next to any card to read its definition. It matches this manual.",
+              text: "Select the ⓘ next to any card to read its definition. It matches this manual. Which cards appear follows Admin Insights display settings for the Panel.",
             },
           ],
         },
@@ -720,7 +1159,8 @@ export const help_en: HelpContent = {
               kind: "steps",
               items: [
                 "Start at the top. Above-band alerts come first, then the furthest outside their band.",
-                "Read the guidance under the alert.",
+                "Read the product · site heading, the metric name (`Purchase orders`, `Received`, `Consumed`, `Consume / purchase`), the Above/Below badge, and the expected range (`{current} {uom}, expected {lower}–{upper} {uom}`).",
+                "Read the guidance under the alert — it names what to check next.",
                 "Select the action button. The target screen opens filtered to that product and site.",
                 "Use Back to return. Your filters stay.",
               ],
@@ -728,8 +1168,11 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "`View balance` opens the chart and history for that row.",
+                "`View balance` opens the Balance chart and history for that row.",
+                "Other actions: Open orders, Open ledger, Open transfers, Record consumption, Open product, Replenishment.",
+                "Expiring-lot rows link to transfers or consumption for that product and site, with `See all {n} lots in this window` for the Expiry tab.",
                 "When a module is off or outside your role, the action appears as explanation text instead of a dead link.",
+                "`Nothing is outside its band.` means the quiet state — no alert rows.",
               ],
             },
           ],
@@ -747,14 +1190,14 @@ export const help_en: HelpContent = {
                   required: true,
                   text: "On hand ÷ average daily use (basis set by your organization).",
                 },
-                { name: "Status", required: true, text: "Cover status for that place (healthy, at risk, excess, or out of stock)." },
+                { name: "Status", required: true, text: "`Healthy`, `At risk`, `Excess stock`, or `Out of stock`." },
               ],
             },
             {
               kind: "list",
               items: [
                 "Switch `By site` / `By barn`.",
-                "Select a product code to open its catalog page, or `Open in Stock` for the full Insights stock view.",
+                "Select a product code to open its catalog page, or `Open in Stock` for the full Insights stock view with the same grain.",
               ],
             },
           ],
@@ -785,20 +1228,20 @@ export const help_en: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "The summary above the alerts reads, for example, `3-period monthly moving average · band ±25%`. That is your organization's **balance window**.",
+              text: "The summary above Balance alerts and on the Balance tab reads, for example, `3-period monthly moving average · band ±25%`. That is your organization's **balance window**.",
             },
             {
               kind: "list",
               items: [
-                "Organization administrators configure it under Admin → Balance window.",
-                "Everyone else sees the window as set by the organization.",
+                "Organization administrators configure defaults under Admin → Balance window.",
+                "On the Balance tab you can also save a personal dashboard layout (`Save my dashboard`) for this browser.",
                 "Some products or categories may have their own band; their alerts show that provenance.",
               ],
             },
             {
               kind: "note",
               tone: "note",
-              text: "Changing the window changes alerts for everyone in the organization.",
+              text: "Changing the organization window changes alerts for everyone. A personal saved dashboard only changes how Balance opens for you.",
             },
           ],
         },
@@ -808,7 +1251,16 @@ export const help_en: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "The full ordered / received / consumed report lives under `Insights → Balance`. Open it from an alert action or the Insights tabs. The old address `/counts` still redirects there.",
+              text: "Open the `Balance` tab (or `View balance` from an alert). You get alert chips, the moving-average window summary, Balance history and Purchases charts, purchases that rose (when linked), and the by-product-and-site table.",
+            },
+            {
+              kind: "list",
+              items: [
+                "Ordered / received / consumed (and optional consume/purchase ratio) are compared to the moving-average band per product and site.",
+                "Received includes supplier receipts plus transfers in from other sites.",
+                "A row without enough closed periods is `Not enough history`. Alerts start after the lookback (default 3 periods).",
+                "Full reading steps for every control, Y scale, zoom, and column are in `Help → Insights → Balance`.",
+              ],
             },
           ],
         },
@@ -817,18 +1269,53 @@ export const help_en: HelpContent = {
           title: "Balance filters",
           blocks: [
             {
-              kind: "p",
-              text: "Period, site, product, metric, and alerts-only filters for the Balance report are on `Insights → Balance`.",
+              kind: "fields",
+              rows: [
+                { name: "Period", required: true, text: "`Current (in progress)` raises only above-band alerts; `Last complete` includes below-band." },
+                { name: "Site / Product / Tags", required: false, text: "Narrow which Balance rows load." },
+                { name: "Show", required: false, text: "Which metric columns appear: all, purchase orders, received, consumed, or ratio only." },
+                { name: "Alerts only", required: false, text: "Hides rows still within band." },
+                { name: "Chart time window", required: false, text: "How far back Balance history and Purchases look, and how columns are grouped (Alert, Days, Weeks, Months, Custom, All history)." },
+              ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Shared Insights filters (site, category, dates, currency) also apply from the Panel filter bar on Overview and analysis tabs. Balance keeps its own period and metric controls.",
             },
           ],
         },
         {
           id: "chart",
-          title: "Balance chart",
+          title: "Balance charts",
           blocks: [
             {
+              kind: "subheading",
+              text: "Balance history",
+            },
+            {
+              kind: "list",
+              items: [
+                "Purchase orders and receipts plot up; consumption plots down.",
+                "Y scale: Totals, % baseline (normal burn band about −75% to −125%), period-over-period Δ or %, or Log.",
+                "Scrub or pin a period to focus the table row; zoom magnifies periods; drag the height handle to resize.",
+              ],
+            },
+            {
+              kind: "subheading",
+              text: "Purchases",
+            },
+            {
+              kind: "list",
+              items: [
+                "One column per period in the window (zero when nothing was ordered), by invoice or confirmation date.",
+                "Toggle quantity vs amount. Trend line and shaded band match the alert moving-average window.",
+                "`All in view` resets zoom so both charts show the full window.",
+              ],
+            },
+            {
               kind: "p",
-              text: "The purchase chart window and bucket controls are on `Insights → Balance`.",
+              text: "See `Help → Insights → Balance` for the complete chart legend, alert callouts, and table focus behavior.",
             },
           ],
         },
@@ -844,6 +1331,7 @@ export const help_en: HelpContent = {
                 { status: "Within band", text: "Normal." },
                 { status: "Not enough history", text: "Too few completed periods to compute an average." },
                 { status: "Out of stock", text: "Nothing on hand while the product is still in use." },
+                { status: "Healthy / At risk / Excess stock", text: "Cover statuses on Stock situation and Insights Stock." },
               ],
             },
             {
@@ -860,7 +1348,12 @@ export const help_en: HelpContent = {
             { kind: "subheading", text: "Where did the Balance table go?" },
             {
               kind: "p",
-              text: "It moved to `Insights → Balance` (or opens from `View balance`). The old address `/counts` still works.",
+              text: "It is the `Balance` tab on the Panel (or opens from `View balance`). The old address `/counts` still works.",
+            },
+            { kind: "subheading", text: "How do I read Overview KPIs and the month-by-month grid?" },
+            {
+              kind: "p",
+              text: "Open `Help → Insights`. Sections cover how to read every KPI card, chart, and table on those tabs.",
             },
             { kind: "subheading", text: "I see fewer sites than before." },
             {

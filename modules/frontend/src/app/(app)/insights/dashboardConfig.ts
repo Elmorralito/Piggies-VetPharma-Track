@@ -17,6 +17,8 @@ export type DashboardConfig = {
   itemId: string;
   metricFilter: "all" | "ordered" | "received" | "consumed" | "consumption_purchase_ratio";
   alertsOnly: boolean;
+  /** Drop product/site rows whose visible metrics still lack a moving-average baseline. */
+  hideInsufficientHistory: boolean;
 };
 
 /** What the dashboard shows before anyone has changed or saved a thing. */
@@ -41,6 +43,7 @@ export function defaultDashboardConfig(settings: {
     itemId: "",
     metricFilter: "all",
     alertsOnly: false,
+    hideInsufficientHistory: false,
   };
 }
 
@@ -124,6 +127,7 @@ export function readDashboardConfig(userId: string | null | undefined): Dashboar
       itemId: typeof parsed.itemId === "string" ? parsed.itemId : "",
       metricFilter: parsed.metricFilter,
       alertsOnly: parsed.alertsOnly === true,
+      hideInsufficientHistory: parsed.hideInsufficientHistory === true,
     };
   } catch {
     return null;

@@ -1815,6 +1815,9 @@ export const en_US = {
     colOrdered: "Purchase orders",
     colRatio: "Consume / purchase",
     alertsOnly: "Alerts only",
+    hideInsufficientHistory: "Hide insufficient history",
+    hideInsufficientHistoryHelp:
+      "Hide product and site rows where every shown measure still lacks enough closed periods for a baseline.",
     colProduct: "Product",
     colSite: "Site",
     colPeriodStart: "Period start",

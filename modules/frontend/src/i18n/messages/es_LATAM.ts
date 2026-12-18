@@ -1859,6 +1859,9 @@ export const es_LATAM: MessageCatalog = {
     colOrdered: "Órdenes de compra",
     colRatio: "Consumo / compra",
     alertsOnly: "Solo alertas",
+    hideInsufficientHistory: "Ocultar historial insuficiente",
+    hideInsufficientHistoryHelp:
+      "Oculta filas de producto y sitio donde todas las medidas mostradas aún no tienen periodos cerrados suficientes para un promedio.",
     colProduct: "Producto",
     colSite: "Sitio",
     colPeriodStart: "Inicio del periodo",
