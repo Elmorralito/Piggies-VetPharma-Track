@@ -973,12 +973,14 @@ export const es_LATAM: MessageCatalog = {
     accessDeniedTitle: "Se requiere acceso a proveedores",
     accessDeniedGuidance:
       "Necesitas el rol de gestor de inventario o el permiso suppliers.manage para abrir esta pantalla.",
+    tabCreate: "Crear",
+    tabBrowse: "Buscar y listar",
     register: "Registrar proveedor",
     registerHelp:
       "Crea un proveedor y luego selecciónalo al crear artículos del catálogo u órdenes de compra.",
     created: "Proveedor registrado.",
     exists:
-      "Ese código de proveedor ya existe. Usa otro código, o reactiva el existente en la lista de abajo.",
+      "Ese código de proveedor ya existe. Usa otro código, o reactiva el existente en Buscar y listar.",
     namePlaceholder: "Nombre del proveedor",
     identificationNumber: "Número de identificación",
     identificationNumberHelp: "NIT, RUC u otro registro. Déjalo en blanco si no lo tienes.",
@@ -1022,7 +1024,8 @@ export const es_LATAM: MessageCatalog = {
     actionDelete: "Eliminar proveedor",
     listHeading: "Proveedores registrados",
     empty:
-      "Aún no hay proveedores. Registra uno arriba; luego selecciónalo en artículos del catálogo y órdenes de compra.",
+      "Aún no hay proveedores. Usa Crear para registrar uno; luego selecciónalo en artículos del catálogo y órdenes de compra.",
+    emptyCta: "Registrar proveedor",
     confirmDelete:
       "¿Eliminar el proveedor “{label}”? Solo se pueden quitar proveedores sin uso — artículos, órdenes o recepciones que lo referencien bloquearán el borrado.",
     inactiveBadge: "inactivo",
@@ -1292,7 +1295,13 @@ export const es_LATAM: MessageCatalog = {
     receiveIntro:
       "Registra la mercancía que llega al galpón/tolva de trabajo. Solo aparecen líneas de OC confirmadas — el stock siempre entra por un recibo de OC.",
     arrivalLocation: "Ubicación de llegada",
-    noOrdersYet: "Aún no hay órdenes de compra. Crea una arriba.",
+    noOrdersYet: "Aún no hay órdenes de compra. Usa Crear para agregar una.",
+    emptyOrdersCta: "Crear orden de compra",
+    emptyRequestsCta: "Enviar solicitud",
+    emptyReceiveCta: "Ir a Órdenes",
+    ordersTabCreate: "Crear",
+    ordersTabBrowse: "Buscar y listar",
+    receivableLinesTitle: "Líneas confirmadas listas para recibir",
     noReceivableLines: "No hay líneas confirmadas para recibir. Confirma una OC en la pestaña Órdenes primero.",
     loadingReceivableLines: "Cargando líneas confirmadas…",
     goToReceive: "Ir a recibir →",

@@ -2,8 +2,8 @@
 
 
 import { Select } from "@/components/Select";
-import { useSearchParams } from "next/navigation";
-import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { AuditStamp } from "@/components/AuditStamp";
 import { CustomCodeEditor } from "@/components/CustomCodeEditor";
@@ -28,6 +28,12 @@ import { ApiClientError } from "@/lib/errors";
 import { identifierTypeDisplayName } from "@/lib/identifierTypeLabel";
 import { identificationNumberIssue, type IdentifierDataType } from "@/lib/supplierIdentification";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
+
+type SupplierTab = "create" | "browse";
+
+function resolveSupplierTab(raw: string | null): SupplierTab {
+  return raw === "create" ? "create" : "browse";
+}
 
 function PencilIcon({ className }: { className?: string }) {
   return (
@@ -216,18 +222,109 @@ function IdentificationNumberField({
   );
 }
 
-function IndustryField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function IndustryField({
+  value,
+  onChange,
+  suggestions,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  suggestions: readonly string[];
+}) {
   const s = useMessages().suppliers;
+  const listboxId = useId();
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+
+  const filtered = useMemo(() => {
+    const needle = value.trim().toLowerCase();
+    const pool = needle
+      ? suggestions.filter((item) => item.toLowerCase().includes(needle))
+      : [...suggestions];
+    return pool.slice(0, 12);
+  }, [suggestions, value]);
+
+  const showMenu = open && filtered.length > 0;
+
+  function chooseSuggestion(item: string) {
+    onChange(item);
+    setOpen(false);
+    setActiveIndex(-1);
+  }
+
   return (
     <FormField label={s.industry} description={s.industryHelp}>
-      <input
-        value={value}
-        list="supplier-industries"
-        placeholder={s.industry}
-        autoComplete="off"
-        className="w-full border border-line px-2.5 py-2"
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <div className="relative">
+        <input
+          value={value}
+          placeholder={s.industry}
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={showMenu}
+          aria-controls={showMenu ? listboxId : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            showMenu && activeIndex >= 0 && filtered[activeIndex]
+              ? `${listboxId}-${activeIndex}`
+              : undefined
+          }
+          className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            setOpen(false);
+            setActiveIndex(-1);
+          }}
+          onChange={(event) => {
+            onChange(event.target.value);
+            setOpen(true);
+            setActiveIndex(-1);
+          }}
+          onKeyDown={(event) => {
+            if (!showMenu) return;
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setActiveIndex((idx) => (idx + 1) % filtered.length);
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setActiveIndex((idx) => (idx <= 0 ? filtered.length - 1 : idx - 1));
+            } else if (event.key === "Escape") {
+              setOpen(false);
+              setActiveIndex(-1);
+            } else if (event.key === "Enter" && activeIndex >= 0 && filtered[activeIndex]) {
+              event.preventDefault();
+              chooseSuggestion(filtered[activeIndex]);
+            }
+          }}
+        />
+        {showMenu ? (
+          <ul
+            id={listboxId}
+            role="listbox"
+            className="absolute left-0 right-0 z-20 mt-1 max-h-44 overflow-auto rounded-sm border border-line/80 bg-surface-raised shadow-[var(--shadow-soft)]"
+          >
+            {filtered.map((item, index) => {
+              const isActive = index === activeIndex;
+              return (
+                <li key={item} id={`${listboxId}-${index}`} role="option" aria-selected={isActive}>
+                  <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => chooseSuggestion(item)}
+                    className={`w-full px-3 py-1.5 text-left text-xs ${
+                      isActive
+                        ? "bg-teal-soft/70 text-ink"
+                        : "text-ink-muted hover:bg-teal-soft/50 hover:text-ink"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </div>
     </FormField>
   );
 }
@@ -485,11 +582,13 @@ function ContactChannels({ contact }: { contact: SupplierContact }) {
 
 function RegisterSupplierForm({
   types,
+  industries,
   onRegistered,
   onDuplicate,
   onError,
 }: {
   types: IdentifierType[];
+  industries: readonly string[];
   onRegistered: (created: Supplier) => void;
   onDuplicate: () => void;
   onError: (err: unknown) => void;
@@ -584,7 +683,7 @@ function RegisterSupplierForm({
             setIdentification(next);
           }}
         />
-        <IndustryField value={industry} onChange={setIndustry} />
+        <IndustryField value={industry} onChange={setIndustry} suggestions={industries} />
         <TotalFormulaField value={totalFormula} onChange={setTotalFormula} />
       </div>
       <ContactEditor rows={contacts} radioName="create-main-contact" onChange={setContacts} />
@@ -598,11 +697,13 @@ function RegisterSupplierForm({
 function SupplierDetailsEditor({
   supplier,
   types,
+  industries,
   busy,
   onSave,
 }: {
   supplier: Supplier;
   types: IdentifierType[];
+  industries: readonly string[];
   busy: boolean;
   onSave: (body: {
     name: string;
@@ -680,7 +781,7 @@ function SupplierDetailsEditor({
           setIdentification(next);
         }}
       />
-      <IndustryField value={industry} onChange={setIndustry} />
+      <IndustryField value={industry} onChange={setIndustry} suggestions={industries} />
       <TotalFormulaField value={totalFormula} onChange={setTotalFormula} disabled={busy} />
       <ContactEditor rows={contacts} radioName={`edit-main-contact-${supplier.id}`} onChange={setContacts} />
       <button
@@ -793,9 +894,32 @@ export default function SuppliersPage() {
   );
 
   const supplierPaging = usePagedList(sortedSuppliers, supplierPrefs.pageSize);
+  const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const tab = resolveSupplierTab(searchParams.get("tab"));
   const focusSupplierId = searchParams.get("supplier_id")?.trim() || null;
   const focusedSupplierRef = useRef<string | null>(null);
+
+  const tabClass = (active: boolean) =>
+    `min-h-11 px-3 py-2 text-sm border-b-2 -mb-px transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+      active
+        ? "border-teal text-teal-deep font-semibold"
+        : "border-transparent text-ink-muted hover:text-ink hover:bg-teal-soft/50"
+    }`;
+
+  function setTab(next: SupplierTab) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "browse") params.delete("tab");
+    else params.set("tab", "create");
+    if (next === "create") {
+      params.delete("supplier_id");
+      setEditingId(null);
+      setRegistration(null);
+    }
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
 
   useEffect(() => {
     if (!focusSupplierId || suppliers.length === 0) return;
@@ -803,10 +927,26 @@ export default function SuppliersPage() {
     const idx = sortedSuppliers.findIndex((supplier) => supplier.id === focusSupplierId);
     if (idx < 0) return;
     focusedSupplierRef.current = focusSupplierId;
+    if (tab !== "browse") {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("tab");
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
     const pageSize = Math.max(1, supplierPrefs.pageSize);
     supplierPaging.setPageIndex(Math.floor(idx / pageSize));
     setEditingId(focusSupplierId);
-  }, [focusSupplierId, sortedSuppliers, supplierPaging, supplierPrefs.pageSize, suppliers.length]);
+  }, [
+    focusSupplierId,
+    pathname,
+    router,
+    searchParams,
+    sortedSuppliers,
+    supplierPaging,
+    supplierPrefs.pageSize,
+    suppliers.length,
+    tab,
+  ]);
 
   async function reload() {
     setListRefreshing(true);
@@ -934,8 +1074,29 @@ export default function SuppliersPage() {
         <p className="text-ink-muted text-pretty leading-relaxed max-w-prose">{s.subtitle}</p>
       </header>
 
+      <div className="flex gap-1 border-b border-line" role="tablist" aria-label={s.title}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "create"}
+          className={tabClass(tab === "create")}
+          onClick={() => setTab("create")}
+        >
+          {s.tabCreate}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "browse"}
+          className={tabClass(tab === "browse")}
+          onClick={() => setTab("browse")}
+        >
+          {s.tabBrowse}
+        </button>
+      </div>
+
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-      {registration ? (
+      {tab === "create" && registration ? (
         <div role="status" className="vp-panel space-y-2">
           <p className="font-semibold tracking-tight vp-success">{s.created}</p>
           <ul className="space-y-1 text-sm text-ink">
@@ -970,26 +1131,23 @@ export default function SuppliersPage() {
       ) : null}
       {feedback ? <FeedbackFlash tone={feedback.tone} text={feedback.text} /> : null}
 
-      <RegisterSupplierForm
-        types={identifierTypes}
-        onRegistered={onRegistered}
-        onDuplicate={() => {
-          setError(null);
-          setRegistration(null);
-          setFeedback({ tone: "exists", text: s.exists });
-        }}
-        onError={(err) => {
-          setFeedback(null);
-          setRegistration(null);
-          setError(formatApiError(err));
-        }}
-      />
-      <datalist id="supplier-industries">
-        {industries.map((item) => (
-          <option key={item} value={item} />
-        ))}
-      </datalist>
-
+      {tab === "create" ? (
+        <RegisterSupplierForm
+          types={identifierTypes}
+          industries={industries}
+          onRegistered={onRegistered}
+          onDuplicate={() => {
+            setError(null);
+            setRegistration(null);
+            setFeedback({ tone: "exists", text: s.exists });
+          }}
+          onError={(err) => {
+            setFeedback(null);
+            setRegistration(null);
+            setError(formatApiError(err));
+          }}
+        />
+      ) : (
       <PrefsTablePanel
         title={s.listHeading}
         prefs={supplierPrefs}
@@ -1007,7 +1165,12 @@ export default function SuppliersPage() {
           rows={supplierPaging.pageRows}
           getRowKey={(supplier) => supplier.id}
           empty={
-            <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">{s.empty}</p>
+            <div className="space-y-3">
+              <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">{s.empty}</p>
+              <button type="button" className="vp-btn-primary px-4 py-2 text-sm" onClick={() => setTab("create")}>
+                {s.emptyCta}
+              </button>
+            </div>
           }
           renderCell={() => null}
           renderBody={({ columns, rows }) =>
@@ -1154,6 +1317,7 @@ export default function SuppliersPage() {
                                   key={supplier.id}
                                   supplier={supplier}
                                   types={identifierTypes}
+                                  industries={industries}
                                   busy={rowBusy}
                                   onSave={(body) => void saveDetails(supplier, body)}
                                 />
@@ -1175,6 +1339,7 @@ export default function SuppliersPage() {
           }}
         />
       </PrefsTablePanel>
+      )}
     </div>
   );
 }
