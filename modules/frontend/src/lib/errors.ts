@@ -1,10 +1,11 @@
-import { getActiveMessages } from "@/i18n/LocaleProvider";
+import { getActiveMessages } from "../i18n/activeLocale.ts";
 
 export type ApiErrorBody = {
   error: {
     error_code: string;
     message: string;
     details?: Record<string, unknown>;
+    correlation_id?: string;
   };
 };
 
@@ -12,6 +13,7 @@ export class ApiClientError extends Error {
   readonly status: number;
   readonly errorCode: string;
   readonly details: Record<string, unknown>;
+  readonly correlationId: string;
 
   constructor(status: number, body: ApiErrorBody) {
     super(body.error.message);
@@ -19,6 +21,8 @@ export class ApiClientError extends Error {
     this.status = status;
     this.errorCode = body.error.error_code;
     this.details = body.error.details ?? {};
+    this.correlationId =
+      typeof body.error.correlation_id === "string" ? body.error.correlation_id.trim() : "";
   }
 }
 
@@ -45,6 +49,14 @@ function mappedGuidance(errorCode: string): string | null {
       return e.staleVersion;
     case "INSIGHTS_SCOPE_FORBIDDEN":
       return e.insightsScopeForbidden;
+    case "INSIGHTS_COST_FORBIDDEN":
+      return e.insightsCostForbidden;
+    case "INSIGHTS_FEATURE_DISABLED":
+      return e.insightsFeatureDisabled;
+    case "INSIGHTS_INVALID_QUERY":
+      return e.insightsInvalidQuery;
+    case "INSIGHTS_RANGE_TOO_LARGE":
+      return e.insightsRangeTooLarge;
     case "INVALID_INSIGHTS_SETTING":
       return e.invalidInsightsSetting;
     case "IDEMPOTENCY_KEY_CONFLICT":
@@ -131,7 +143,13 @@ function mappedGuidance(errorCode: string): string | null {
     case "SUPPLIER_IN_USE":
       return e.supplierInUse;
     case "LOCAL_RATE_LIMITED":
+    case "RATE_LIMITED":
       return e.localRateLimitedGuidance;
+    case "UNAUTHORIZED":
+      return e.unauthorizedGuidance;
+    case "PROXY_ERROR":
+    case "UPSTREAM_ERROR":
+      return e.proxyErrorGuidance;
     default:
       return null;
   }

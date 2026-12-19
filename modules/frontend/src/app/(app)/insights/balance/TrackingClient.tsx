@@ -77,6 +77,18 @@ function isAlert(status: TrackingStatus): boolean {
   return status === "above" || status === "below";
 }
 
+/** True when every visible metric on the row still lacks a baseline (or none are present). */
+function rowLacksHistory(
+  row: TrackingRow,
+  metrics: readonly MetricKey[],
+): boolean {
+  const statuses = metrics
+    .map((key) => row[key]?.status)
+    .filter((status): status is TrackingStatus => status != null);
+  if (statuses.length === 0) return true;
+  return statuses.every((status) => status === "insufficient_history");
+}
+
 function formatQty(value: string | null): string {
   if (value == null) return "—";
   const n = Number(value);
@@ -350,6 +362,9 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const [siteId, setSiteId] = useState(archive?.siteId ?? searchParams.get("site_id") ?? "");
   const [metricFilter, setMetricFilter] = useState<MetricFilter>(archive?.metricFilter ?? "all");
   const [alertsOnly, setAlertsOnly] = useState(archive?.alertsOnly ?? searchParams.get("alerts") === "1");
+  const [hideInsufficientHistory, setHideInsufficientHistory] = useState(
+    archive?.hideInsufficientHistory ?? searchParams.get("hide_insufficient") === "1",
+  );
   const [windowPreset, setWindowPreset] = useState<WindowPreset>(archive?.windowPreset ?? "month");
   const [monthCount, setMonthCount] = useState<MonthSpan>(archive?.monthCount ?? "");
   /** Months → All defaults to monthly series for Balance + Purchases. */
@@ -519,6 +534,9 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     if (!params.get("period")) setPeriod(saved.period);
     if (!params.get("site_id")) setSiteId(saved.siteId);
     if (params.get("alerts") == null) setAlertsOnly(saved.alertsOnly);
+    if (params.get("hide_insufficient") == null) {
+      setHideInsufficientHistory(saved.hideInsufficientHistory);
+    }
     if (!params.get("item_id") && saved.itemId) {
       const next = new URLSearchParams(params.toString());
       next.set("item_id", saved.itemId);
@@ -544,12 +562,14 @@ export default function TrackingClient({ embedded = false, framed = false, archi
       itemId: filterItemId,
       metricFilter,
       alertsOnly,
+      hideInsufficientHistory,
     });
   }, [
     alertsOnly,
     archive,
     chartBucket,
     filterItemId,
+    hideInsufficientHistory,
     metricFilter,
     monthCount,
     period,
@@ -621,8 +641,19 @@ export default function TrackingClient({ embedded = false, framed = false, archi
       itemId: filterItemId,
       metricFilter,
       alertsOnly,
+      hideInsufficientHistory,
     });
     setWindowSaved(tt.dashboardSaved);
+  }
+
+  function setHideInsufficient(next: boolean) {
+    setHideInsufficientHistory(next);
+    if (archive) return;
+    const params = new URLSearchParams(searchParams.toString());
+    if (next) params.set("hide_insufficient", "1");
+    else params.delete("hide_insufficient");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname);
   }
 
   function setItemFilter(itemId: string) {
@@ -659,20 +690,25 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   };
 
   const rows = useMemo(() => {
-    const all = (data?.items ?? []).filter((row) => {
+    let next = (data?.items ?? []).filter((row) => {
       if (filterItemId && row.item_id !== filterItemId) return false;
       if (!tagFilter) return true;
       const tags = catalog.find((item) => item.id === row.item_id)?.tags ?? [];
       return tags.includes(tagFilter);
     });
-    if (!alertsOnly) return all;
-    return all.filter((row) =>
-      metrics.some((key) => {
-        const m = row[key];
-        return m ? isAlert(m.status) : false;
-      }),
-    );
-  }, [catalog, data, alertsOnly, filterItemId, metrics, tagFilter]);
+    if (hideInsufficientHistory) {
+      next = next.filter((row) => !rowLacksHistory(row, metrics));
+    }
+    if (alertsOnly) {
+      next = next.filter((row) =>
+        metrics.some((key) => {
+          const m = row[key];
+          return m ? isAlert(m.status) : false;
+        }),
+      );
+    }
+    return next;
+  }, [catalog, data, alertsOnly, filterItemId, hideInsufficientHistory, metrics, tagFilter]);
 
   const purchaseDatesByKey = useMemo(() => {
     const grouped = new Map<string, string[]>();
@@ -1109,6 +1145,9 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               : tt.metricRatio,
     ],
     ...(alertsOnly ? ([[tt.alertsOnly, tt.yes]] as [string, string][]) : []),
+    ...(hideInsufficientHistory
+      ? ([[tt.hideInsufficientHistory, tt.yes]] as [string, string][])
+      : []),
   ];
 
   const TitleTag = embedded || framed ? "h3" : "h2";
@@ -1346,6 +1385,18 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               />
               <span className="text-sm font-medium text-ink">{tt.alertsOnly}</span>
             </label>
+            <label
+              className="inline-flex min-h-11 items-center gap-2.5 cursor-pointer select-none"
+              title={tt.hideInsufficientHistoryHelp}
+            >
+              <input
+                type="checkbox"
+                checked={hideInsufficientHistory}
+                onChange={(e) => setHideInsufficient(e.target.checked)}
+                className="h-5 w-5 shrink-0 accent-[var(--teal)]"
+              />
+              <span className="text-sm font-medium text-ink">{tt.hideInsufficientHistory}</span>
+            </label>
             {period === "current" ? (
               <p className="vp-inline-warn text-sm leading-relaxed text-pretty m-0">{tt.inProgressHint}</p>
             ) : null}
@@ -1555,14 +1606,32 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             prefsLabels={t.tablePrefs}
             showPrefs={rows.length > 0}
             toolbarStart={
-              tableLinked && chartFocus?.periodStart ? (
-                <p className="vp-balance-table__focus m-0 text-xs font-medium text-teal-deep" role="status" aria-live="polite">
-                  {tt.tableFocus
-                    .replace("{period}", chartFocus.periodStart)
-                    .replace("{product}", chartRow?.item_code ?? "")}
-                  {chartFocus.pinned ? ` · ${tt.tableFocusPinned}` : ""}
-                </p>
-              ) : null
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {tableLinked && chartFocus?.periodStart ? (
+                  <p
+                    className="vp-balance-table__focus m-0 text-xs font-medium text-teal-deep"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {tt.tableFocus
+                      .replace("{period}", chartFocus.periodStart)
+                      .replace("{product}", chartRow?.item_code ?? "")}
+                    {chartFocus.pinned ? ` · ${tt.tableFocusPinned}` : ""}
+                  </p>
+                ) : null}
+                <label
+                  className="inline-flex min-h-9 items-center gap-2 cursor-pointer select-none"
+                  title={tt.hideInsufficientHistoryHelp}
+                >
+                  <input
+                    type="checkbox"
+                    checked={hideInsufficientHistory}
+                    onChange={(e) => setHideInsufficient(e.target.checked)}
+                    className="h-4 w-4 shrink-0 accent-[var(--teal)]"
+                  />
+                  <span className="text-xs font-medium text-ink">{tt.hideInsufficientHistory}</span>
+                </label>
+              </div>
             }
           >
             <PrefsTable

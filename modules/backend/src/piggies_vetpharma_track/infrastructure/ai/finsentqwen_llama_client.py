@@ -15,6 +15,10 @@ from typing import Any, Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
+from piggies_vetpharma_track.application.ai_call_budget import (
+    AnalysisBudgetExhausted,
+    remaining_timeout,
+)
 from piggies_vetpharma_track.application.ports.financial_aspect_model import (
     ASPECTS,
     SENTIMENT_CLASSES,
@@ -173,7 +177,7 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
     def _post_json(self, url: str, payload: dict[str, Any]) -> Any:
         body = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(url, data=body, headers=self._auth_headers(), method="POST")
-        with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+        with urllib.request.urlopen(req, timeout=remaining_timeout(self._timeout)) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     def _last_token_index(self, text: str) -> int:
@@ -242,6 +246,7 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
             return None
 
         prefixes = build_5_aspect_prefixes(company, passage_text)
+        scores: Mapping[str, AspectScore] | None = None
         try:
             out: dict[str, AspectScore] = {}
             for aspect, prefix in zip(ASPECTS, prefixes, strict=True):
@@ -252,16 +257,18 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
                 self._trip_circuit(f"http_{exc.code}")
             else:
                 logger.warning("FinSentQwen-14B returned HTTP %s; degrading", exc.code)
-            return None
+        except AnalysisBudgetExhausted:
+            logger.warning("FinSentQwen-14B skipped; analysis wall budget exhausted")
         except (URLError, TimeoutError, OSError) as exc:
             self._trip_circuit(type(exc).__name__)
-            return None
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             logger.warning("FinSentQwen-14B returned invalid embedding payload; degrading: %s", exc)
-            return None
-
-        self._reset_circuit()
-        return out
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.warning("FinSentQwen-14B scoring failed; degrading: %s", exc)
+        else:
+            self._reset_circuit()
+            scores = out
+        return scores
 
 
 def build_financial_aspect_model_port(

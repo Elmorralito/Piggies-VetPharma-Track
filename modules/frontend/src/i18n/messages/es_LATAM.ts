@@ -1,5 +1,5 @@
-import type { MessageCatalog } from "./en_US";
-import { common_es } from "./common";
+import type { MessageCatalog } from "./en_US.ts";
+import { common_es } from "./common.ts";
 
 export const es_LATAM: MessageCatalog = {
   common: { ...common_es },
@@ -1859,6 +1859,9 @@ export const es_LATAM: MessageCatalog = {
     colOrdered: "Órdenes de compra",
     colRatio: "Consumo / compra",
     alertsOnly: "Solo alertas",
+    hideInsufficientHistory: "Ocultar historial insuficiente",
+    hideInsufficientHistoryHelp:
+      "Oculta filas de producto y sitio donde todas las medidas mostradas aún no tienen periodos cerrados suficientes para un promedio.",
     colProduct: "Producto",
     colSite: "Sitio",
     colPeriodStart: "Inicio del periodo",
@@ -2765,6 +2768,21 @@ export const es_LATAM: MessageCatalog = {
       "Otra persona decidió esta solicitud. Recarga la última versión y aprueba o rechaza de nuevo.",
     insightsScopeForbidden:
       "Ese alcance es más amplio del que puedes otorgar. Pide ayuda a un administrador de la organización.",
+    insightsCostForbidden:
+      "El análisis profundo necesita permiso para ver costos de Insights. Pide a un administrador de la organización que te lo asigne.",
+    insightsFeatureDisabled:
+      "El análisis profundo está desactivado para esta organización. Un administrador puede activar la pestaña Análisis profundo.",
+    insightsInvalidQuery:
+      "Esos filtros de Insights no son válidos para este análisis. Revisa las fechas, la banda de cobertura y el alcance, y vuelve a ejecutarlo.",
+    insightsRangeTooLarge:
+      "Ese rango de fechas supera el máximo de esta organización. Acorta Desde/Hasta y vuelve a ejecutar el análisis.",
+    unauthorizedGuidance: "Tu sesión ya no es válida. Inicia sesión de nuevo y reintenta.",
+    proxyErrorGuidance:
+      "La bancada no pudo contactar la API. Reintenta en un momento; si sigue fallando, comparte la referencia con un administrador.",
+    actionFailedTitle: "No se pudo completar esta acción",
+    correlationLabel: "Referencia {id}.",
+    requestTimeoutGuidance:
+      "La solicitud tardó demasiado y se detuvo. Reintenta; las tablas de Insights siguen disponibles mientras el análisis termina o usa el respaldo.",
     invalidInsightsSetting:
       "Ese valor de Análisis está fuera del rango permitido. Corrige el campo marcado e inténtalo de nuevo.",
     idempotencyKeyConflict:
@@ -2860,6 +2878,6 @@ export const es_LATAM: MessageCatalog = {
     localRateLimitedGuidance:
       "La puerta de enlace limitó temporalmente este navegador. Espera unos segundos e intenta de nuevo. Prefiere una sola recarga en lugar de cambiar de pestaña rápidamente.",
     defaultGuidance:
-      "Revisa el mensaje anterior e intenta de nuevo, o abre la pantalla relacionada en la bancada.",
+      "Reintenta la acción. Si continúa, comparte la referencia con un administrador.",
   },
 };

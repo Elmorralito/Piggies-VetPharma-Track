@@ -265,3 +265,34 @@ def test_verify_analysis_against_facts_rejects_out_of_scope_entities() -> None:
             authorized_site_ids=compiled.authorized_site_ids,
             authorized_item_ids=compiled.authorized_item_ids,
         )
+
+
+def test_mismatched_finsent_aspect_keys_degrade_instead_of_raising() -> None:
+    snap, site_id, _ = _snapshot()
+    compiled = compile_tenant_and_site_passages(snap)
+    bogus = {
+        f"aspect-{index}": DomainAspectScore(
+            aspect="overall company sentiment",
+            label="negative",
+            prob_positive=Decimal("0.1000"),
+            prob_negative=Decimal("0.7000"),
+            prob_no_signal=Decimal("0.2000"),
+            confidence=Decimal("0.7000"),
+        )
+        for index in range(len(ASPECT_ORDER))
+    }
+    analysis = synthesize_ensemble_analysis(
+        snap,
+        compiled,
+        tenant_finqwen=bogus,
+        site_finqwen={site_id: bogus},
+        kev_bottleneck=None,
+        kev_disposition=None,
+        kev_escalate_noul=None,
+    )
+    assert analysis.degraded is True
+    verify_analysis_against_facts(
+        analysis,
+        authorized_site_ids=compiled.authorized_site_ids,
+        authorized_item_ids=compiled.authorized_item_ids,
+    )

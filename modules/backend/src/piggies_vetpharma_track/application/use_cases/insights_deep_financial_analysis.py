@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import time
@@ -12,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from piggies_vetpharma_track.application.ai_call_budget import bind_ai_deadline, reset_ai_deadline
 from piggies_vetpharma_track.application.ports.ai_cache import AiAnalysisCachePort
 from piggies_vetpharma_track.application.ports.decision_model import (
     ChoiceAnswer,
@@ -61,8 +63,9 @@ from piggies_vetpharma_track.domain.insights.triage_verbalizer import TriageMone
 
 _MAX_DEEP_SITES = 3
 _SITE_DISTRESS_THRESHOLD = Decimal("0.60")
-# Lab Kev (~2–2.5s/question) + FinSent (up to 60s) need headroom past a single HTTP timeout.
-_WALL_BUDGET_SECONDS = 90.0
+# Stay under typical 60s edge/proxy timeouts so the handler can still return a
+# degraded 200 instead of letting the browser see a generic gateway failure.
+_WALL_BUDGET_SECONDS = 50.0
 # One mega-request of triage + N site noul gates times out at KEV_TIMEOUT_SECONDS and trips
 # the circuit → deep analysis always degrades. Batch distress sites so each call stays under.
 _KEV_DISTRESS_BATCH_SIZE = 4
@@ -310,6 +313,7 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
         *,
         state: str,
         questions: Mapping[str, Any],
+        started: float,
     ) -> SystemOneResponse | None:
         """Run core triage questions, then distress-site noul gates in small batches."""
         if not questions:
@@ -330,6 +334,8 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
                 batches.append(chunk)
 
         for batch in batches:
+            if time.monotonic() - started >= _WALL_BUDGET_SECONDS:
+                break
             try:
                 response = self._decision_model.evaluate(state=state, questions=batch)
             except Exception:  # pylint: disable=broad-exception-caught
@@ -347,26 +353,37 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
         self,
         compiled: Any,
         kev_questions: Any,
+        *,
+        started: float,
     ) -> tuple[Mapping[str, AspectScore] | None, SystemOneResponse | None]:
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        remaining = max(1.0, _WALL_BUDGET_SECONDS - (time.monotonic() - started))
+        pool = ThreadPoolExecutor(max_workers=2)
+        try:
             fut_fin = pool.submit(
+                contextvars.copy_context().run,
                 self._financial_model.score_passage,
                 company=compiled.tenant_company,
                 passage_text=compiled.tenant_passage,
             )
             fut_kev = pool.submit(
+                contextvars.copy_context().run,
                 self._evaluate_kev_batched,
                 state=compiled.combined_kev_state,
                 questions=kev_questions,
+                started=started,
             )
             try:
-                tenant_fin_raw = fut_fin.result()
+                tenant_fin_raw = fut_fin.result(timeout=remaining)
             except Exception:  # pylint: disable=broad-exception-caught
                 tenant_fin_raw = None
+            remaining = max(0.1, _WALL_BUDGET_SECONDS - (time.monotonic() - started))
             try:
-                kev_resp = fut_kev.result()
+                kev_resp = fut_kev.result(timeout=remaining)
             except Exception:  # pylint: disable=broad-exception-caught
                 kev_resp = None
+        finally:
+            # Do not wait on a hung model HTTP call; the request must still return.
+            pool.shutdown(wait=False, cancel_futures=True)
         return tenant_fin_raw, kev_resp
 
     def _score_distressed_sites(
@@ -379,7 +396,11 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
         for sp in selected_sites:
             if time.monotonic() - started >= _WALL_BUDGET_SECONDS:
                 break
-            s_raw = self._financial_model.score_passage(company=sp.company_label, passage_text=sp.passage_text)
+            try:
+                s_raw = self._financial_model.score_passage(company=sp.company_label, passage_text=sp.passage_text)
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.warning("FinSent site scoring failed; skipping remaining distressed sites")
+                break
             converted = _to_domain_aspects(s_raw)
             if converted is None:
                 break
@@ -420,7 +441,7 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
         *,
         started: float,
     ) -> TenantLocationFinancialAnalysis:
-        tenant_fin_raw, kev_resp = self._coexecute_models(compiled, kev_questions)
+        tenant_fin_raw, kev_resp = self._coexecute_models(compiled, kev_questions, started=started)
         kev_bottleneck, kev_disposition, kev_escalate, selected_sites = self._extract_kev_signals(kev_resp, compiled)
         site_fin = self._score_distressed_sites(selected_sites, started=started) if tenant_fin_raw is not None else {}
         analysis = synthesize_ensemble_analysis(
@@ -536,7 +557,7 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
             )
         )
 
-        flight_acquired = self._cache.acquire_flight(cache_key, ttl_seconds=45)
+        flight_acquired = self._cache.acquire_flight(cache_key, ttl_seconds=60)
         if not flight_acquired and not force_refresh:
             coalesced_raw = await_inflight_cache_json(self._cache, cache_key)
             if coalesced_raw is not None:
@@ -548,11 +569,30 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
                         cached=True,
                         latency_ms=int((time.monotonic() - started) * 1000),
                     )
+        deadline_token = bind_ai_deadline(started + _WALL_BUDGET_SECONDS)
         try:
-            analysis = self._run_uncached_analysis(snapshot, compiled, kev_questions, started=started)
+            try:
+                analysis = self._run_uncached_analysis(snapshot, compiled, kev_questions, started=started)
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.exception("Deep analysis failed; returning deterministic fallback")
+                analysis = synthesize_ensemble_analysis(
+                    snapshot,
+                    compiled,
+                    tenant_finqwen=None,
+                    site_finqwen={},
+                    kev_bottleneck=None,
+                    kev_disposition=None,
+                    kev_escalate_noul=None,
+                )
+                verify_analysis_against_facts(
+                    analysis,
+                    authorized_site_ids=compiled.authorized_site_ids,
+                    authorized_item_ids=compiled.authorized_item_ids,
+                )
             if not analysis.degraded:
                 self._cache.set_json(cache_key, _serialize_analysis(analysis), ttl_seconds=self._cache_ttl)
         finally:
+            reset_ai_deadline(deadline_token)
             if flight_acquired:
                 self._cache.release_flight(cache_key)
 

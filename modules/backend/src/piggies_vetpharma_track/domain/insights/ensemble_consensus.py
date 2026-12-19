@@ -490,7 +490,10 @@ def _build_site_slices(
     for sp in compiled.site_passages:
         raw_site = site_finqwen.get(sp.site_id)
         if raw_site is not None and len(raw_site) == len(ASPECT_ORDER):
-            s_aspects = {name: raw_site[name] for name in ASPECT_ORDER}
+            try:
+                s_aspects = {name: raw_site[name] for name in ASPECT_ORDER}
+            except KeyError:
+                s_aspects = deterministic_aspect_scores_from_kpis(snapshot)
         elif sp.severity_score > _ZERO:
             s_aspects = deterministic_aspect_scores_from_kpis(snapshot)
         else:
@@ -690,7 +693,10 @@ def _resolve_tenant_aspects(
 ) -> tuple[bool, dict[AspectName, DomainAspectScore]]:
     """Return ``(finqwen_ok, aspect_scores)`` with deterministic KPI fallback when FinSentQwen is absent."""
     if tenant_finqwen is not None and len(tenant_finqwen) == len(ASPECT_ORDER):
-        return True, {name: tenant_finqwen[name] for name in ASPECT_ORDER}
+        try:
+            return True, {name: tenant_finqwen[name] for name in ASPECT_ORDER}
+        except KeyError:
+            return False, deterministic_aspect_scores_from_kpis(snapshot)
     return False, deterministic_aspect_scores_from_kpis(snapshot)
 
 

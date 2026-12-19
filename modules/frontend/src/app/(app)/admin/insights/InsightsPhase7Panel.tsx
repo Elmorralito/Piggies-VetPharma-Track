@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
-import { FocusAlert } from "@/components/FocusAlert";
+import { ErrorPanel } from "@/components/ErrorPanel";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { formatApiError } from "@/lib/api";
 import {
@@ -19,7 +19,8 @@ const fieldClass = "vp-input mt-1 w-full text-sm";
 
 /** Reporting currency, exchange rates, and configuration files. */
 export function InsightsPhase7Panel() {
-  const copy = useMessages().insights;
+  const t = useMessages();
+  const copy = t.insights;
   const [policy, setPolicy] = useState<FxPolicy | null>(null);
   const [currency, setCurrency] = useState("");
   const [fromCurrency, setFromCurrency] = useState("USD");
@@ -129,11 +130,7 @@ export function InsightsPhase7Panel() {
         <h2>{copy.reportingCurrency}</h2>
         <p>{copy.configTemplateHint}</p>
       </header>
-      {error ? (
-        <FocusAlert focusKey={error} className="text-sm text-warn font-medium">
-          {error}
-        </FocusAlert>
-      ) : null}
+      {error ? <ErrorPanel title={t.errors.actionFailedTitle} guidance={error} /> : null}
       {message ? <p className="vp-success text-sm font-medium m-0">{message}</p> : null}
       <div className="vp-insights-admin__panel">
         <form

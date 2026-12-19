@@ -14,6 +14,10 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
+from piggies_vetpharma_track.application.ai_call_budget import (
+    AnalysisBudgetExhausted,
+    remaining_timeout,
+)
 from piggies_vetpharma_track.application.ports.decision_model import (
     ChoiceAnswer,
     ChoiceQuestion,
@@ -217,8 +221,11 @@ class HttpKevDecisionClient:
                 self._circuit.set_failure_reason("kev_circuit_open")
                 return None
             try:
-                with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+                with urllib.request.urlopen(req, timeout=remaining_timeout(self._timeout)) as resp:
                     return str(resp.read().decode("utf-8"))
+            except AnalysisBudgetExhausted:
+                self._circuit.set_failure_reason("kev_budget_exhausted")
+                return None
             except UnicodeDecodeError as exc:
                 self._circuit.set_failure_reason("kev_bad_payload")
                 logger.warning("Kev-0.8B returned non-UTF-8 payload; degrading: %s", exc)

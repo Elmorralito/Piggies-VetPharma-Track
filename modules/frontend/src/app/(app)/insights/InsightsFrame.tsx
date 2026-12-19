@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { FocusAlert } from "@/components/FocusAlert";
+import { ErrorPanel } from "@/components/ErrorPanel";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
 import { CsvExportIcon } from "@/components/icons/ExportIcons";
@@ -51,7 +51,7 @@ import {
   type SavedInsightView,
 } from "@/lib/insightsAdmin";
 import { formatDateTime } from "@/lib/formatDate";
-import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
+import { MODULE_ACCESS, moduleAccessDecision, type HelpAnchor } from "@/lib/modules";
 import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
 import type { InventoryItem } from "@/lib/types";
@@ -97,6 +97,25 @@ const EXPORT_PATHS: Record<string, string> = {
   "/insights/monthly": "insights/purchasing/monthly/export",
   "/insights/expiry": "insights/expiry/export",
 };
+
+/** Manual section for the Panel "?" control: home triage vs each Insights tab. */
+function panelHelpTarget(
+  pathname: string,
+):
+  | { slug: "dashboard"; anchor: HelpAnchor<"dashboard"> }
+  | { slug: "insights"; anchor: HelpAnchor<"insights"> } {
+  if (pathname === "/") return { slug: "dashboard", anchor: "overview" };
+  if (pathname.startsWith("/insights/purchasing")) return { slug: "insights", anchor: "purchasing" };
+  if (pathname.startsWith("/insights/monthly")) return { slug: "insights", anchor: "monthly" };
+  if (pathname.startsWith("/insights/stock")) return { slug: "insights", anchor: "stock" };
+  if (pathname.startsWith("/insights/waste")) return { slug: "insights", anchor: "waste" };
+  if (pathname.startsWith("/insights/expiry")) return { slug: "insights", anchor: "expiry" };
+  if (pathname.startsWith("/insights/balance")) return { slug: "insights", anchor: "balance" };
+  if (pathname.startsWith("/insights/deep-analysis")) {
+    return { slug: "insights", anchor: "deep-analysis" };
+  }
+  return { slug: "insights", anchor: "overview-page" };
+}
 
 function viewHref(view: SavedInsightView): string {
   const params = new URLSearchParams(view.params);
@@ -271,6 +290,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const canExport = hasPermission(auth, "insights.export");
   const analysis = ANALYSIS_PATHS.includes(pathname);
   const overview = pathname === "/insights";
+  const panelHelp = panelHelpTarget(pathname);
   const onStock =
     pathname === "/insights/stock" || pathname.startsWith("/insights/stock/");
   // Filter chrome only for callers who can open Insights (matches former home cut-bar gate).
@@ -741,11 +761,21 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="vp-page-header max-w-3xl space-y-1.5">
-          <ModuleTitle
-            title={t.home.title}
-            helpSlug={pathname === "/" ? "dashboard" : "insights"}
-            headingClassName="text-3xl font-semibold text-ink tracking-tight"
-          />
+          {panelHelp.slug === "dashboard" ? (
+            <ModuleTitle
+              title={t.home.title}
+              helpSlug="dashboard"
+              helpAnchor={panelHelp.anchor}
+              headingClassName="text-3xl font-semibold text-ink tracking-tight"
+            />
+          ) : (
+            <ModuleTitle
+              title={t.home.title}
+              helpSlug="insights"
+              helpAnchor={panelHelp.anchor}
+              headingClassName="text-3xl font-semibold text-ink tracking-tight"
+            />
+          )}
           <p className="text-ink-muted leading-relaxed text-pretty text-sm sm:text-base">
             {t.home.subtitle}
           </p>
@@ -1154,12 +1184,10 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                 <p className="vp-success text-sm m-0">{scenarioMessage}</p>
               ) : null}
               {scenarioError ? (
-                <FocusAlert
-                  focusKey={scenarioError}
-                  className="text-sm text-warn font-medium"
-                >
-                  {scenarioError}
-                </FocusAlert>
+                <ErrorPanel
+                  title={t.errors.actionFailedTitle}
+                  guidance={scenarioError}
+                />
               ) : null}
             </div>
           ) : null}

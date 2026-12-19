@@ -121,7 +121,7 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
 
   const handleError = useCallback(
     (next: { title: string; guidance: string } | null) =>
-      setError(next ? next.title : null),
+      setError(next ? next.guidance || next.title : null),
     [],
   );
 

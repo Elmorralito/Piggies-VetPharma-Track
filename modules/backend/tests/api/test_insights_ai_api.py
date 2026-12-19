@@ -325,3 +325,65 @@ def test_outage_non_reliance_4_tiers_and_degraded_never_cached(db_engine: Engine
         assert fin_only.status_code == 200
         assert fin_only.json()["degraded"] is True
         assert fin_only.json()["source"] == "finsentqwen-14b+deterministic"
+
+
+def test_raising_financial_model_still_returns_degraded_analysis(db_engine: Engine) -> None:
+    world = build_world(db_engine, slug="insights-ai-raise")
+
+    class _BoomFin:
+        def score_passage(self, *, company: str, passage_text: str) -> None:
+            del company, passage_text
+            raise RuntimeError("score head exploded")
+
+    with _make_client(
+        db_engine,
+        kev=NullDecisionClient(),
+        finqwen=_BoomFin(),
+        cache=InMemoryTtlAiCache(),
+    ) as client:
+        tok = _login(client, world, "director-all")
+        analysis = client.post("/api/v1/insights/ai-analysis", headers=bearer_headers(tok), json=RANGE)
+        assert analysis.status_code == 200, analysis.text
+        body = analysis.json()
+        assert body["degraded"] is True
+        assert body["source"] == "deterministic_fallback"
+
+
+def test_raising_site_financial_model_still_returns_analysis(db_engine: Engine) -> None:
+    world = build_world(db_engine, slug="insights-ai-site-raise")
+
+    class _TenantOkSiteBoom:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def score_passage(self, *, company: str, passage_text: str) -> Mapping[str, AspectScore]:
+            del company, passage_text
+            self.calls += 1
+            if self.calls > 1:
+                raise RuntimeError("site score head exploded")
+            return {
+                aspect: AspectScore(
+                    aspect=aspect,
+                    label="negative",
+                    prob_positive=Decimal("0.1000"),
+                    prob_negative=Decimal("0.7200"),
+                    prob_no_signal=Decimal("0.1800"),
+                    confidence=Decimal("0.7200"),
+                )
+                for aspect in ASPECTS
+            }
+
+    finqwen = _TenantOkSiteBoom()
+    with _make_client(
+        db_engine,
+        kev=_RecordingKevClient(),
+        finqwen=finqwen,
+        cache=InMemoryTtlAiCache(),
+    ) as client:
+        tok = _login(client, world, "director-all")
+        analysis = client.post("/api/v1/insights/ai-analysis", headers=bearer_headers(tok), json=RANGE)
+        assert analysis.status_code == 200, analysis.text
+        assert finqwen.calls > 1
+        body = analysis.json()
+        assert body["source"] != "deterministic_fallback"
+        assert body["site_analyses"] is not None
