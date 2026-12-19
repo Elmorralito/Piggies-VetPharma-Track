@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 from urllib.error import HTTPError, URLError
 
+from piggies_vetpharma_track.application.ai_call_budget import bind_ai_deadline, reset_ai_deadline
 from piggies_vetpharma_track.application.ports.decision_model import (
     ChoiceAnswer,
     ChoiceQuestion,
@@ -247,3 +248,35 @@ def test_http_kev_client_fresh_timeout_window_after_cooldown(monkeypatch: Any) -
     assert client.evaluate(state="s", questions=questions) is None
     assert client.last_failure_reason == "kev_timeout"
     assert calls == 4
+
+
+def test_http_kev_client_clamps_timeout_and_skips_call_when_budget_exhausted(monkeypatch: Any) -> None:
+    import time
+
+    seen: list[float] = []
+
+    def fake_urlopen(req: Any, timeout: float = 0) -> _FakeHttpResponse:
+        del req
+        seen.append(timeout)
+        return _FakeHttpResponse(
+            json.dumps({"model": "kev-0.8b", "answers": {"escalate": {"noul": 0.4}}}).encode("utf-8")
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    client = HttpKevDecisionClient(base_url="http://127.0.0.1:8009", timeout_seconds=8.0)
+    questions = {"escalate": NoulQuestion(instructions="Escalate?")}
+
+    token = bind_ai_deadline(time.monotonic() + 1.1)
+    try:
+        assert client.evaluate(state="s", questions=questions) is not None
+    finally:
+        reset_ai_deadline(token)
+    assert seen and 0.1 <= seen[0] <= 1.1
+
+    token = bind_ai_deadline(time.monotonic() - 0.01)
+    try:
+        assert client.evaluate(state="s", questions=questions) is None
+        assert client.last_failure_reason == "kev_budget_exhausted"
+    finally:
+        reset_ai_deadline(token)
+    assert len(seen) == 1

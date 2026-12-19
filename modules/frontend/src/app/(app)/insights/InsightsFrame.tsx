@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { FocusAlert } from "@/components/FocusAlert";
+import { ErrorPanel } from "@/components/ErrorPanel";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
 import { CsvExportIcon } from "@/components/icons/ExportIcons";
@@ -1184,12 +1184,10 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                 <p className="vp-success text-sm m-0">{scenarioMessage}</p>
               ) : null}
               {scenarioError ? (
-                <FocusAlert
-                  focusKey={scenarioError}
-                  className="text-sm text-warn font-medium"
-                >
-                  {scenarioError}
-                </FocusAlert>
+                <ErrorPanel
+                  title={t.errors.actionFailedTitle}
+                  guidance={scenarioError}
+                />
               ) : null}
             </div>
           ) : null}

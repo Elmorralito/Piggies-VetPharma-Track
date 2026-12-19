@@ -12,6 +12,7 @@ from urllib.error import URLError
 
 import pytest
 
+from piggies_vetpharma_track.application.ai_call_budget import bind_ai_deadline, reset_ai_deadline
 from piggies_vetpharma_track.application.ports.financial_aspect_model import ASPECTS
 from piggies_vetpharma_track.infrastructure.ai.finsentqwen_llama_client import (
     HttpFinSentQwenLlamaClient,
@@ -171,3 +172,65 @@ def test_build_financial_port_is_non_fatal_when_missing_or_malformed(tmp_path: P
     )
     with pytest.raises(ValueError, match="non-finite"):
         project_score_head([float("nan")] * 5120, [[0.0] * 5120] * 3, [0.0, 0.0, 0.0])
+
+
+def test_finsentqwen_clamps_http_timeout_to_analysis_budget(tmp_path: Path, monkeypatch: Any) -> None:
+    import time
+
+    head_path = _write_score_head(tmp_path)
+    seen: list[float] = []
+
+    def fake_urlopen(req: Any, timeout: float = 0) -> _FakeHttpResponse:
+        del req
+        seen.append(timeout)
+        return _FakeHttpResponse(json.dumps({"tokens": [1]}).encode("utf-8"))
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    client = HttpFinSentQwenLlamaClient(
+        base_url="http://127.0.0.1:8080",
+        score_head_path=head_path,
+        timeout_seconds=20.0,
+    )
+    token = bind_ai_deadline(time.monotonic() + 1.2)
+    try:
+        client.score_passage(company="AgroRB", passage_text="s")
+    finally:
+        reset_ai_deadline(token)
+    assert seen
+    assert all(0.1 <= value <= 1.2 for value in seen)
+
+
+def test_finsentqwen_budget_exhaustion_does_not_trip_circuit(tmp_path: Path, monkeypatch: Any) -> None:
+    import time
+
+    head_path = _write_score_head(tmp_path)
+    calls = 0
+
+    def fake_urlopen(req: Any, timeout: float = 0) -> None:
+        nonlocal calls
+        del req, timeout
+        calls += 1
+        raise AssertionError("urlopen should not run after the budget expires")
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    client = HttpFinSentQwenLlamaClient(
+        base_url="http://127.0.0.1:8080",
+        score_head_path=head_path,
+        circuit_cooldown_seconds=60.0,
+    )
+    token = bind_ai_deadline(time.monotonic() - 0.01)
+    try:
+        assert client.score_passage(company="AgroRB", passage_text="s") is None
+    finally:
+        reset_ai_deadline(token)
+    assert calls == 0
+
+    def later_urlopen(req: Any, timeout: float = 0) -> None:
+        nonlocal calls
+        del req, timeout
+        calls += 1
+        raise URLError("timeout")
+
+    monkeypatch.setattr("urllib.request.urlopen", later_urlopen)
+    assert client.score_passage(company="AgroRB", passage_text="s") is None
+    assert calls == 1

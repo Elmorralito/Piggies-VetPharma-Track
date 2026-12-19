@@ -1,10 +1,16 @@
-import { getActiveLocale, getActiveMessages } from "@/i18n/LocaleProvider";
-import {
-  ApiClientError,
-  type ApiErrorBody,
-  guidanceForError,
-  hasMappedErrorGuidance,
-} from "@/lib/errors";
+import { getActiveMessages } from "@/i18n/LocaleProvider";
+import { ApiClientError, type ApiErrorBody } from "@/lib/errors";
+import { formatApiError as formatApiErrorInner } from "@/lib/formatApiError";
+
+export function formatApiError(
+  err: unknown,
+  opts?: { asAdmin?: boolean },
+): { title: string; guidance: string } {
+  return formatApiErrorInner(err, {
+    asAdmin: opts?.asAdmin,
+    viewerIsTenantAdmin,
+  });
+}
 
 type ClientOptions = {
   method?: string;
@@ -233,76 +239,6 @@ export async function apiFetch<T>(path: string, options: ClientOptions = {}): Pr
     });
   inflightGets.set(key, pending);
   return pending;
-}
-
-function detailSuffix(details: Record<string, unknown>): string {
-  const parts: string[] = [];
-  const path = details.path;
-  if (typeof path === "string" && path) {
-    parts.push(path);
-  }
-  const retry = details.retry_after_seconds;
-  if (typeof retry === "number" && Number.isFinite(retry)) {
-    parts.push(`retry in ~${retry}s`);
-  }
-  return parts.length ? ` (${parts.join("; ")})` : "";
-}
-
-export function formatApiError(
-  err: unknown,
-  opts?: { asAdmin?: boolean },
-): { title: string; guidance: string } {
-  if (err instanceof ApiClientError) {
-    // Plain-text Envoy / legacy CLIENT_ERROR wrapping.
-    const code =
-      err.errorCode === "CLIENT_ERROR" && err.message === "local_rate_limited"
-        ? "LOCAL_RATE_LIMITED"
-        : err.errorCode;
-
-    if (code === "LOCAL_RATE_LIMITED") {
-      const e = getActiveMessages().errors;
-      return {
-        title: e.localRateLimitedTitle,
-        guidance: `${e.localRateLimitedGuidance}${detailSuffix(err.details)}`,
-      };
-    }
-
-    if (code === "MODULE_DISABLED") {
-      // Operators never see this panel — nav already hides disabled modules.
-      const asAdmin = opts?.asAdmin ?? viewerIsTenantAdmin;
-      if (!asAdmin) {
-        return { title: "", guidance: "" };
-      }
-      const e = getActiveMessages().errors;
-      const moduleKey = typeof err.details.module === "string" ? err.details.module.trim() : "";
-      const label = (moduleKey && e.moduleLabels[moduleKey]) || moduleKey || e.moduleDisabledFallback;
-      return {
-        title: e.moduleDisabledTitleNamed.replace("{module}", label),
-        guidance: e.moduleDisabledAdminNamed.replaceAll("{module}", label),
-      };
-    }
-
-    const guidance = guidanceForError(code);
-    if (hasMappedErrorGuidance(code)) {
-      const withDetails = detailSuffix(err.details);
-      return {
-        title: code,
-        guidance: withDetails ? `${guidance}${withDetails}` : guidance,
-      };
-    }
-    if (getActiveLocale() === "en_US") {
-      return {
-        title: `${code}: ${err.message}`,
-        guidance,
-      };
-    }
-    return { title: code, guidance };
-  }
-  const { common } = getActiveMessages();
-  return {
-    title: err instanceof Error ? err.message : common.unexpectedError,
-    guidance: common.retryGuidance,
-  };
 }
 
 export function newIdempotencyKey(): string {

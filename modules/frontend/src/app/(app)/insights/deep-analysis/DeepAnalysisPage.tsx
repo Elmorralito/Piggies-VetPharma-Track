@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { FocusAlert } from "@/components/FocusAlert";
+import { ErrorPanel } from "@/components/ErrorPanel";
 import { useSelectedBin } from "@/components/AppProviders";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission } from "@/lib/acl";
@@ -56,7 +56,9 @@ export function DeepAnalysisPage() {
     null,
   );
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ title: string; guidance: string } | null>(
+    null,
+  );
   const [snapshotSaved, setSnapshotSaved] = useState(false);
   const reqSeq = useRef(0);
   const suppressResetRef = useRef(false);
@@ -133,6 +135,7 @@ export function DeepAnalysisPage() {
             method: "POST",
             idempotencyKey: newIdempotencyKey(),
             body: deepAnalysisBody(config),
+            signal: AbortSignal.timeout(55_000),
           })
             .then((res) => {
               if (reqSeq.current !== seq) return;
@@ -155,7 +158,10 @@ export function DeepAnalysisPage() {
             .catch((err) => {
               if (reqSeq.current === seq) {
                 const formatted = formatApiError(err);
-                setError(formatted.guidance || copy.aiUnavailableError);
+                setError({
+                  title: formatted.title || copy.deepAnalysis,
+                  guidance: formatted.guidance || copy.aiUnavailableError,
+                });
                 setSnapshotSaved(false);
               }
             })
@@ -166,19 +172,14 @@ export function DeepAnalysisPage() {
       />
 
       {error ? (
-        <FocusAlert
-          focusKey={error}
-          className="vp-print-hide flex items-center justify-between gap-3 border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
-        >
-          <span>{error}</span>
-          <button
-            type="button"
-            className="text-xs underline"
-            onClick={() => setError(null)}
-          >
-            {copy.aiDismiss}
-          </button>
-        </FocusAlert>
+        <div className="vp-print-hide">
+          <ErrorPanel
+            title={error.title}
+            guidance={error.guidance}
+            onDismiss={() => setError(null)}
+            dismissLabel={copy.aiDismiss}
+          />
+        </div>
       ) : null}
 
       {result ? (

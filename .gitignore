@@ -160,6 +160,7 @@ activemq-data/
 .envrc
 # Local Compose DB/API overrides (never point at prod)
 compose.override.yaml
+compose.e2e-ports.yaml
 .venv
 env/
 venv/

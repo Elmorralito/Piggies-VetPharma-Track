@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T16:15:00Z",
+  "generatedAt": "2026-12-19T00:55:26Z",
   "title": "Design System: VetPharma Track",
   "extensions": {
     "colorMeta": {
@@ -682,6 +682,14 @@
       "description": "Insights summary metric (.vp-insight-kpi) — tonal accent rail by data-tone, tabular value, optional delta and spark.",
       "html": "<ul class=\"ds-kpi-grid\" aria-label=\"Key figures\"><li class=\"ds-kpi ds-kpi-neutral\" style=\"--vp-kpi-i:0\"><p class=\"ds-kpi-label\">Received</p><p class=\"ds-kpi-value\">$ 12.797.744</p><p class=\"ds-kpi-delta\" data-dir=\"down\">↓ 21.5% · vs prior</p><p class=\"ds-kpi-detail\">53 movements</p></li><li class=\"ds-kpi ds-kpi-warn\" style=\"--vp-kpi-i:1\"><p class=\"ds-kpi-label\">At risk</p><p class=\"ds-kpi-value\">3 places</p></li></ul>",
       "css": ":root{--teal:#1a5f58;--teal-deep:#124640;--teal-soft:#cfe3df;--ink:#121c18;--ink-muted:#3a4a43;--surface-raised:#f4f7f3;--line:#a8b5a6;--warn:#805c0e;--warn-soft:#f3e8c8;--ok:#2a6b45;--ok-soft:#d5e8dc;--block:#9a3426;--block-soft:#f0d9d4;--radius-sm:2px}.ds-kpi-grid{display:grid;gap:0.65rem;grid-template-columns:repeat(2,minmax(0,1fr));list-style:none;margin:0;padding:0;font:400 1rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif}.ds-kpi{position:relative;overflow:hidden;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);background:color-mix(in srgb,var(--surface-raised) 92%,#dfe6dd);border-radius:var(--radius-sm);padding:0.75rem 0.85rem;min-width:0;box-shadow:0 1px 0 color-mix(in srgb,var(--ink) 4%,transparent);animation:ds-kpi-enter 340ms cubic-bezier(0.16,1,0.3,1) both;animation-delay:calc(var(--vp-kpi-i,0)*48ms)}.ds-kpi::before{content:\"\";position:absolute;inset:0 0 auto;height:2px;border-radius:var(--radius-sm) var(--radius-sm) 0 0;pointer-events:none;background:color-mix(in srgb,var(--line) 65%,transparent)}.ds-kpi-neutral{border-color:color-mix(in srgb,var(--teal) 26%,var(--line));background:color-mix(in srgb,var(--teal-soft) 14%,var(--surface-raised))}.ds-kpi-neutral::before{background:color-mix(in srgb,var(--teal) 55%,var(--line))}.ds-kpi-warn{border-color:color-mix(in srgb,var(--warn) 40%,var(--line));background:color-mix(in srgb,var(--warn-soft) 55%,var(--surface-raised))}.ds-kpi-warn::before{background:var(--warn)}.ds-kpi-warn .ds-kpi-value{color:color-mix(in srgb,var(--warn) 55%,var(--ink))}.ds-kpi-label{margin:0 0 0.2rem;font-size:0.6875rem;font-weight:650;letter-spacing:0.04em;text-transform:uppercase;color:var(--ink-muted)}.ds-kpi-value{margin:0;font-size:1.125rem;font-weight:700;letter-spacing:-0.02em;color:var(--ink);font-variant-numeric:tabular-nums}.ds-kpi-delta{margin:0.15rem 0 0;font-size:0.75rem;font-weight:550;color:var(--ink-muted);font-variant-numeric:tabular-nums}.ds-kpi-neutral .ds-kpi-delta[data-dir=down]{color:var(--ok)}.ds-kpi-delta[data-dir=down]{color:var(--ok)}.ds-kpi-detail{margin:0.35rem 0 0;font-size:0.8125rem;color:var(--ink-muted)}@keyframes ds-kpi-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}@media (prefers-reduced-motion:reduce){.ds-kpi{animation:none}}"
+    },
+    {
+      "name": "Error Panel",
+      "kind": "custom",
+      "refersTo": "callout-warn",
+      "description": "Action failure panel (ErrorPanel) — block-soft wash, heading, detail, optional dismiss.",
+      "html": "<div class=\"ds-error-panel\" role=\"alert\"><div class=\"ds-error-panel-head\"><p class=\"ds-error-panel-title\">Could not complete this action</p><button type=\"button\" class=\"ds-error-panel-dismiss\">Dismiss</button></div><p class=\"ds-error-panel-detail\">INTERNAL_ERROR: Deep analysis ensemble could not be serialized. Reference corr-123.</p></div>",
+      "css": ".ds-error-panel{border:1px solid color-mix(in srgb,#9a3426 40%,transparent);background:#f0d9d4;border-radius:4px;padding:0.875rem 1rem;color:#121c18;box-shadow:0 1px 0 rgba(18,28,24,0.04),0 8px 24px -12px rgba(18,28,24,0.18);font:400 1rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif}.ds-error-panel:focus-visible{outline:2px solid color-mix(in srgb,#9a3426 40%,transparent);outline-offset:2px}.ds-error-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem}.ds-error-panel-title{margin:0;font-weight:600;color:#9a3426;letter-spacing:-0.01em}.ds-error-panel-dismiss{flex-shrink:0;min-height:2.5rem;padding:0 0.25rem;border:0;background:transparent;color:#9a3426;font:500 0.875rem/1.3 Atkinson Hyperlegible,Segoe UI,sans-serif;text-decoration:underline;text-underline-offset:2px;cursor:pointer}.ds-error-panel-dismiss:hover{opacity:0.9}.ds-error-panel-dismiss:focus-visible{outline:2px solid #1a5f58;outline-offset:2px}.ds-error-panel-detail{margin:0.375rem 0 0;font-size:0.875rem;line-height:1.45;color:color-mix(in srgb,#121c18 90%,transparent);overflow-wrap:anywhere}"
     }
   ],
   "narrative": {
@@ -695,7 +703,6 @@
       "Tight radii (2–4px typical; 8px only for large overlays; mark squircle ~22% corner)",
       "Tactile-and-quick controls; motion teaches continuity, never performs",
       "Insights charts stay ledger-like: series color + hatch, pan that follows scrub",
-      "Insights KPI strips: tone accent + stagger entrance; PrefsTable for operable grids",
       "Explicit anti-kits: no cream+terracotta, no purple SaaS glow"
     ],
     "rules": [
@@ -728,38 +735,33 @@
         "name": "The Tight Corner Rule",
         "body": "Default to 2–4px. Do not default to `rounded-full` pills for primary actions.",
         "section": "shapes"
-      },
-      {
-        "name": "The KPI Tone Rule",
-        "body": "Insights summary metrics use `.vp-insight-kpi` with `data-tone` (neutral/ok/excess/warn/risk). Semantic color encodes pressure and flow; neutral spend cards get teal wash, not flat gray.",
-        "section": "components"
       }
     ],
     "dos": [
-      "Do keep Working Teal as the sole brand accent for wayfinding, focus, and sign-in, and use bark ink for workbench primary submits.",
-      "Do use Atkinson Hyperlegible for UI copy and IBM Plex Mono for codes.",
-      "Do give hover/focus/active feedback within ~140–160ms; honor `prefers-reduced-motion`.",
-      "Do use soft/lift shadows as intent feedback, not as default decoration on every box.",
-      "Do keep radii tight (2–4px) for controls and panels.",
-      "Do brand with the Wink mark + AgroRB eyebrow + VetPharma Track wordmark from `public/brand/` / favicon assets.",
-      "Do keep mark fill at Working Teal; pair with Atkinson Hyperlegible wordmark (do not rasterize locale text when live type works).",
-      "Do use `.vp-badge-warn` / `.vp-callout-warn` for caution status — semantic warn tokens only. Use `.vp-badge-decision` for decision codes (DEC-RI-*), not the warn chip.",
-      "Do use stroke thumb icons for AI assist votes (`.vp-ai-vote-btn`); teal = helpful, warn = not helpful.",
-      "Do let `.vp-main-channel` grow on wide screens (96rem / 112rem) while keeping titles at `max-w-3xl`.",
-      "Do keep Balance history series on `--bh-ordered` / `--bh-received` / `--bh-consumed` (Teal Deep / Chart Amber / Chart Hot); pan and remorph motion must remain interruptible and reduced-motion safe.",
-      "Do use InsightKpiGrid with data-tone on .vp-insight-kpi for Insights summary strips; keep period deltas on data-dir, not color alone.",
-      "Do use PrefsTablePanel + PrefsTable for dense operable tables instead of hand-rolled tables with one-off prefs."
+      "**Do** keep Working Teal as the sole brand accent for wayfinding, focus, and sign-in, and use bark ink for workbench primary submits.",
+      "**Do** use Atkinson Hyperlegible for UI copy and IBM Plex Mono for codes.",
+      "**Do** give hover/focus/active feedback within ~140–160ms; honor `prefers-reduced-motion`.",
+      "**Do** use soft/lift shadows as intent feedback, not as default decoration on every box.",
+      "**Do** keep radii tight (2–4px) for controls and panels.",
+      "**Do** brand with the Wink mark + AgroRB eyebrow + VetPharma Track wordmark from `public/brand/` / favicon assets.",
+      "**Do** keep mark fill at Working Teal; pair with Atkinson Hyperlegible wordmark (do not rasterize locale text when live type works).",
+      "**Do** use `.vp-badge-warn` / `.vp-callout-warn` for caution status — semantic warn tokens only. Use `.vp-badge-decision` for decision codes (DEC-RI-*), not the warn chip.",
+      "**Do** use stroke thumb icons for AI assist votes (`.vp-ai-vote-btn`); teal = helpful, warn = not helpful.",
+      "**Do** let `.vp-main-channel` grow on wide screens (96rem / 112rem) while keeping titles at `max-w-3xl`.",
+      "**Do** keep Balance history series on `--bh-ordered` / `--bh-received` / `--bh-consumed` (Teal Deep / Chart Amber / Chart Hot); pan and remorph motion must remain interruptible and reduced-motion safe.",
+      "**Do** use `InsightKpiGrid` with `data-tone` on `.vp-insight-kpi` for Insights summary strips; keep period deltas on `data-dir`, not color alone.",
+      "**Do** use `PrefsTablePanel` + `PrefsTable` for dense operable tables instead of hand-rolled `<table>` + one-off prefs."
     ],
     "donts": [
-      "Don't introduce purple-indigo or cream+terracotta “AI farm” aesthetics.",
-      "Don't use large pill (`rounded-full`) primary buttons or multi-layer neon glows.",
-      "Don't invent alternate logo glyphs or invent external customers / testimonials.",
-      "Don't recolor, stroke, or shadow the Wink mark; don't use the horizontal lockup where live bilingual type is required.",
-      "Don't make status colors (block/warn/ok) or chart series colors into decorative theme accents.",
-      "Don't use raw Tailwind amber/yellow for caution UI when warn tokens exist; don't swap Chart Amber into warn chips.",
-      "Don't use emoji as vote (or other) icons when stroke SVGs exist in the icon set.",
-      "Don't skip visible `:focus-visible` — WCAG 2.2 AA is a product commitment.",
-      "Don't ship Insights summary metrics as unstyled flat tables when the KPI strip pattern exists; don't animate KPI grids without reduced-motion and print fallbacks."
+      "**Don't** introduce purple-indigo or cream+terracotta “AI farm” aesthetics.",
+      "**Don't** use large pill (`rounded-full`) primary buttons or multi-layer neon glows.",
+      "**Don't** invent alternate logo glyphs or invent external customers / testimonials.",
+      "**Don't** recolor, stroke, or shadow the Wink mark; don't use the horizontal lockup where live bilingual type is required.",
+      "**Don't** make status colors (block/warn/ok) or chart series colors into decorative theme accents.",
+      "**Don't** use raw Tailwind amber/yellow for caution UI when warn tokens exist; don't swap Chart Amber into warn chips.",
+      "**Don't** use emoji as vote (or other) icons when stroke SVGs exist in the icon set.",
+      "**Don't** skip visible `:focus-visible` — WCAG 2.2 AA is a product commitment.",
+      "**Don't** ship Insights summary metrics as unstyled flat tables when the KPI strip pattern exists; don't animate KPI grids without a reduced-motion and print fallback."
     ]
   }
 }

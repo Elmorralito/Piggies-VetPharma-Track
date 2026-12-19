@@ -1227,7 +1227,10 @@ export default function ProcurementClient() {
       await uploadReceipts(purchaseOrderId, files);
       setMessage(p.receiptsUploaded.replace("{count}", String(files.length)));
     } catch (err) {
-      setError({ title: formatApiError(err).title, guidance: p.receiptUploadFailedAfterCreate });
+      setError({
+        title: formatApiError(err).title,
+        guidance: `${p.receiptUploadFailedAfterCreate} ${formatApiError(err).guidance}`.trim(),
+      });
     }
   }
 

@@ -18,25 +18,10 @@ import {
   resolveInitialLocale,
   setTenantDefaultLocale,
 } from "@/i18n/locales";
+import { bindActiveLocale, catalogs } from "@/i18n/activeLocale";
 import { en_US, type MessageCatalog } from "@/i18n/messages/en_US";
-import { es_LATAM } from "@/i18n/messages/es_LATAM";
 
-const catalogs: Record<Locale, MessageCatalog> = {
-  en_US,
-  es_LATAM,
-};
-
-let activeMessages: MessageCatalog = en_US;
-let activeLocale: Locale = DEFAULT_LOCALE;
-
-export function getActiveMessages(): MessageCatalog {
-  return activeMessages;
-}
-
-export function getActiveLocale(): Locale {
-  return activeLocale;
-}
-
+export { bindActiveLocale, getActiveLocale, getActiveMessages } from "@/i18n/activeLocale";
 export { getTenantDefaultLocale };
 
 type LocaleContextValue = {
@@ -67,14 +52,12 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const resolved = resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY));
     setLocaleState(resolved);
-    activeLocale = resolved;
-    activeMessages = catalogs[resolved];
+    bindActiveLocale(resolved);
   }, []);
 
   useEffect(() => {
     document.documentElement.lang = locale === "es_LATAM" ? "es" : "en";
-    activeLocale = locale;
-    activeMessages = catalogs[locale];
+    bindActiveLocale(locale);
   }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {

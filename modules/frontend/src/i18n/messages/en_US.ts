@@ -1,4 +1,4 @@
-import { common_en } from "./common";
+import { common_en } from "./common.ts";
 
 export const en_US = {
   common: { ...common_en },
@@ -2713,6 +2713,21 @@ export const en_US = {
       "Someone else decided this request. Reload the latest version, then approve or reject again.",
     insightsScopeForbidden:
       "That scope is wider than you are allowed to grant. Ask an organization administrator.",
+    insightsCostForbidden:
+      "Deep analysis needs permission to view Insights costs. Ask an organization administrator to grant that access.",
+    insightsFeatureDisabled:
+      "Deep analysis is turned off for this organization. An administrator can enable the Deep Analysis tab.",
+    insightsInvalidQuery:
+      "Those Insights filters are not valid for this analysis. Check the dates, cover band, and scope, then run it again.",
+    insightsRangeTooLarge:
+      "That date range is longer than this organization allows. Shorten From/To and run the analysis again.",
+    unauthorizedGuidance: "Your session is no longer valid. Sign in again, then retry.",
+    proxyErrorGuidance:
+      "The workbench could not reach the API. Retry in a moment; if it keeps failing, share the reference with an administrator.",
+    actionFailedTitle: "Could not complete this action",
+    correlationLabel: "Reference {id}.",
+    requestTimeoutGuidance:
+      "The request took too long and was stopped. Retry; Insights tables stay available while analysis finishes or falls back.",
     invalidInsightsSetting:
       "That Insights value is outside its allowed range. Correct the highlighted field and try again.",
     idempotencyKeyConflict:
@@ -2801,7 +2816,7 @@ export const en_US = {
     localRateLimitedTitle: "Too many requests",
     localRateLimitedGuidance:
       "The edge gateway briefly rate-limited this browser. Wait a few seconds, then retry. Prefer one screen refresh over rapid tab switching.",
-    defaultGuidance: "Review the message above and retry, or open the related workbench screen.",
+    defaultGuidance: "Retry the action. If it persists, share the reference with an administrator.",
   },
 };
 

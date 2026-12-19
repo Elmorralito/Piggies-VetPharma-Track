@@ -38,7 +38,7 @@ export function CustomCodeEditor({ entity, entityId, value, canEdit = true, onSa
             await saveCustomCode(entity, entityId, draft);
             await onSaved();
           } catch (err) {
-            setError(formatApiError(err).title);
+            setError(formatApiError(err).guidance);
           } finally {
             setBusy(false);
           }

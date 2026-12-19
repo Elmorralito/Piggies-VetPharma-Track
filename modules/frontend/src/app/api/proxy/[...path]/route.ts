@@ -83,6 +83,7 @@ async function proxy(request: Request, context: RouteContext) {
             error_code: err.errorCode,
             message: err.message,
             details: err.details,
+            ...(err.correlationId ? { correlation_id: err.correlationId } : {}),
           },
         },
         { status: err.status },
