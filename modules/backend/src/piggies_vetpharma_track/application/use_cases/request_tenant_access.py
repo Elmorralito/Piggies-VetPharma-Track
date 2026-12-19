@@ -11,14 +11,17 @@ from sqlalchemy.exc import IntegrityError
 from piggies_vetpharma_track.application.ports.tenant_access_request_repository import (
     TenantAccessRequestRepository,
 )
-from piggies_vetpharma_track.application.ports.tenant_selection_token import TenantSelectionTokenService
+from piggies_vetpharma_track.application.ports.tenant_selection_token import (
+    PROOF_OAUTH,
+    PROOF_PASSWORD,
+    TenantSelectionTokenService,
+)
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.domain.identity.errors import (
     ExternalLoginRejectedError,
     InvalidTokenError,
     TokenExpiredError,
 )
-from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import PROOF_OAUTH, PROOF_PASSWORD
 
 _SLUG_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,98}[a-z0-9])?$")
 _MAX_MESSAGE = 500

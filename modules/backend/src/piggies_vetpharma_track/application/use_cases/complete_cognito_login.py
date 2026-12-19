@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from piggies_vetpharma_track.application.ports.cognito_identity import CognitoIdentityVerifier
 from piggies_vetpharma_track.application.ports.external_identity_repository import (
     BoundExternalAccount,
     EmailAccount,
     ExternalIdentityRepository,
 )
 from piggies_vetpharma_track.application.ports.tenant_selection_token import (
+    PROOF_OAUTH,
     TenantChoice,
     TenantSelectionTokenService,
 )
@@ -25,8 +27,6 @@ from piggies_vetpharma_track.domain.identity.errors import (
     OAuthProviderDisabledError,
 )
 from piggies_vetpharma_track.domain.identity.external_login import COGNITO_PROVIDER
-from piggies_vetpharma_track.infrastructure.auth.cognito_jwt import CognitoIdTokenVerifier
-from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import PROOF_OAUTH
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +42,7 @@ class CompleteCognitoLoginHandler:
     def __init__(
         self,
         *,
-        verifier: CognitoIdTokenVerifier | None,
+        verifier: CognitoIdentityVerifier | None,
         identities: ExternalIdentityRepository,
         selection_tokens: TenantSelectionTokenService,
     ) -> None:

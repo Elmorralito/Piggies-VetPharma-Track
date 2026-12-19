@@ -5,6 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
+from piggies_vetpharma_track.application.ports.production_stage import (
+    ProductionStageRecord,
+    ProductionStageRepository,
+)
 from piggies_vetpharma_track.application.ports.site_role_grant_repository import SiteRoleGrantRepository
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.domain.catalog.production_stage import (
@@ -15,10 +19,6 @@ from piggies_vetpharma_track.domain.catalog.production_stage import (
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin
-from piggies_vetpharma_track.infrastructure.persistence.repositories.production_stage import (
-    ProductionStageRecord,
-    SqlAlchemyProductionStageRepository,
-)
 
 
 def _require_tenant_admin(grants: SiteRoleGrantRepository, context: AuthContext) -> None:
@@ -39,7 +39,7 @@ class ListProductionStagesHandler:
     def __init__(
         self,
         *,
-        repo: SqlAlchemyProductionStageRepository,
+        repo: ProductionStageRepository,
         grants: SiteRoleGrantRepository,
     ) -> None:
         self._repo = repo
@@ -73,7 +73,7 @@ class CreateProductionStageHandler:
     def __init__(
         self,
         *,
-        repo: SqlAlchemyProductionStageRepository,
+        repo: ProductionStageRepository,
         grants: SiteRoleGrantRepository,
         uow: UnitOfWork,
     ) -> None:
@@ -120,7 +120,7 @@ class UpdateProductionStageHandler:
     def __init__(
         self,
         *,
-        repo: SqlAlchemyProductionStageRepository,
+        repo: ProductionStageRepository,
         grants: SiteRoleGrantRepository,
         uow: UnitOfWork,
     ) -> None:

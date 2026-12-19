@@ -21,6 +21,7 @@ from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_session_factory,
     build_sync_engine,
 )
+from piggies_vetpharma_track.presentation.api.auth_rate_limit import configure_redis_rate_limiter
 from piggies_vetpharma_track.presentation.api.deps import get_session_store
 from piggies_vetpharma_track.presentation.api.errors import register_exception_handlers
 from piggies_vetpharma_track.presentation.api.routers.access_requests import (
@@ -215,6 +216,7 @@ def create_app(
     """
     resolved_settings = settings or get_settings()
     configure_service_logging(resolved_settings)
+    configure_redis_rate_limiter(resolved_settings.redis_url, environment=resolved_settings.environment)
     resolved_engine = engine or build_sync_engine(resolved_settings)
     resolved_factory = session_factory or build_session_factory(resolved_engine)
 

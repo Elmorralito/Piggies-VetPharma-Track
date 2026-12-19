@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import jwt
 
+from piggies_vetpharma_track.application.ports.token_service import ValidatedAccessToken
 from piggies_vetpharma_track.domain.identity.auth_context import (
     AuthContext,
     IssuedAccessToken,
@@ -22,15 +22,6 @@ _CLAIM_EMAIL = "email"
 _CLAIM_ROLES = "roles"
 _CLAIM_SITE_ROLES = "site_roles"
 _CLAIM_IDLE = "idle"
-
-
-@dataclass(frozen=True, slots=True)
-class ValidatedAccessToken:
-    """JWT validation result including session identifiers for idle tracking."""
-
-    context: AuthContext
-    jti: UUID | None
-    idle_timeout_minutes: int | None
 
 
 class JwtAccessTokenService:

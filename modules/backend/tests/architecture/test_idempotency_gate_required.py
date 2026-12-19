@@ -1,4 +1,10 @@
-"""Architecture guard: mutating HTTP routes require Idempotency-Key (FR-9.1)."""
+"""Architecture guard: mutating HTTP routes require Idempotency-Key (FR-9.1).
+
+The app gate is ``get_idempotency_gate``, not ``papita.web.idempotency_key``.
+``assert_unsafe_routes_use_dependency`` matches the dependency callable by identity,
+so it stays unused until routes depend on that framework callable. This AST check
+is the route-policy stand-in, including the allowlist below.
+"""
 
 from __future__ import annotations
 

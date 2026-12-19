@@ -13,15 +13,18 @@ from uuid import UUID
 
 import jwt
 
-from piggies_vetpharma_track.application.ports.tenant_selection_token import TenantChoice, TenantSelection
+from piggies_vetpharma_track.application.ports.tenant_selection_token import (
+    PROOF_OAUTH,
+    PROOF_PASSWORD,
+    TenantChoice,
+    TenantSelection,
+)
 from piggies_vetpharma_track.domain.identity.errors import InvalidTokenError, TokenExpiredError
 from piggies_vetpharma_track.domain.identity.external_login import PROVIDERS
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
 
 _TOKEN_USE = "tenant_select"
 _TTL = timedelta(minutes=5)
-PROOF_PASSWORD = "password"
-PROOF_OAUTH = "oauth"
 
 
 class JwtTenantSelectionTokenService:

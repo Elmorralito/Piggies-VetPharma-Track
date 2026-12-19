@@ -11,6 +11,10 @@ from typing import Protocol
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
+from piggies_vetpharma_track.application.ports.reference_product import (
+    CreateReferenceProductRequest,
+    ReferenceProductSnapshot,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,3 +172,46 @@ class CatalogWriter(Protocol):
         replacement_item_id: UUID | None = None,
     ) -> None:
         """Hard-delete an item; optionally repoint dependents first."""
+
+
+class ReceiptCatalogPort(CatalogWriter, Protocol):
+    """Catalog lookups and product creation needed by receipt provisioning and PO confirm."""
+
+    def list_active_product_names(self, *, tenant_id: UUID) -> list[tuple[UUID, str]]:
+        """Id and name of every active reference product, for near-duplicate checks."""
+
+    def find_active_product_by_exact_name(
+        self,
+        *,
+        tenant_id: UUID,
+        name: str,
+    ) -> ReferenceProductSnapshot | None:
+        """Active reference product with the same trimmed name (case-insensitive)."""
+
+    def find_active_product_named_in(
+        self,
+        *,
+        tenant_id: UUID,
+        text: str,
+    ) -> ReferenceProductSnapshot | None:
+        """Longest active product name that appears inside ``text`` (case-insensitive)."""
+
+    def find_active_supplier_item_for_product(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+        reference_product_id: UUID,
+    ) -> InventoryItemDetail | None:
+        """Active supplier SKU for one reference product, if any."""
+
+    def get_product(self, *, tenant_id: UUID, product_id: UUID) -> ReferenceProductSnapshot:
+        """Load one reference product; raise when missing."""
+
+    def create_product(
+        self,
+        *,
+        tenant_id: UUID,
+        request: CreateReferenceProductRequest,
+    ) -> ReferenceProductSnapshot:
+        """Insert a new reference product and return its snapshot."""

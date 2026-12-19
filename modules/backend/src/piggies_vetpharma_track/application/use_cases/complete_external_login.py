@@ -21,6 +21,7 @@ from piggies_vetpharma_track.application.ports.oauth_client import (
     VerifiedExternalIdentity,
 )
 from piggies_vetpharma_track.application.ports.tenant_selection_token import (
+    PROOF_OAUTH,
     TenantChoice,
     TenantSelectionTokenService,
 )
@@ -34,7 +35,6 @@ from piggies_vetpharma_track.domain.identity.external_login import (
     is_github_private_email,
     normalize_email,
 )
-from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import PROOF_OAUTH
 
 _PKCE_RE = re.compile(r"^[A-Za-z0-9\-._~]{43,128}$")
 

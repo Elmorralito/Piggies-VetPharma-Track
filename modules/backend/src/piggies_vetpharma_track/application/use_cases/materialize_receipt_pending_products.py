@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from uuid import UUID
 
-from piggies_vetpharma_track.application.ports.catalog_query import CreateInventoryItemRequest
+from piggies_vetpharma_track.application.ports.catalog_query import CreateInventoryItemRequest, ReceiptCatalogPort
 from piggies_vetpharma_track.application.ports.procurement import (
     ProcurementRepository,
     PurchaseOrderLineInput,
@@ -26,9 +26,6 @@ from piggies_vetpharma_track.domain.catalog import (
 )
 from piggies_vetpharma_track.domain.catalog.errors import DuplicateReferenceProductCodeError
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptImportStateConflictError
-from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
-    SqlAlchemyCatalogRepository,
-)
 
 
 def materialize_pending_products(  # pylint: disable=too-many-arguments,too-many-locals
@@ -41,7 +38,7 @@ def materialize_pending_products(  # pylint: disable=too-many-arguments,too-many
     existing_line_numbers: tuple[int, ...],
     imports: ReceiptImportRepository,
     orders: ProcurementRepository,
-    catalog: SqlAlchemyCatalogRepository,
+    catalog: ReceiptCatalogPort,
 ) -> tuple[PendingProductProposalSnapshot, ...]:
     """Create/reuse catalog products + supplier items for staged proposals and append PO lines.
 
@@ -127,7 +124,7 @@ def materialize_pending_products(  # pylint: disable=too-many-arguments,too-many
 
 def _ensure_product(
     *,
-    catalog: SqlAlchemyCatalogRepository,
+    catalog: ReceiptCatalogPort,
     tenant_id: UUID,
     proposal: PendingProductProposalSnapshot,
     active_products: dict[str, UUID],
