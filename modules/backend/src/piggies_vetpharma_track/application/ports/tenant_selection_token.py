@@ -6,6 +6,10 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
+# Proof kinds on the choice ticket. Password and OAuth tickets are not interchangeable.
+PROOF_PASSWORD = "password"  # papita: allow-secret -- ticket proof label, not a credential
+PROOF_OAUTH = "oauth"
+
 
 @dataclass(frozen=True, slots=True)
 class TenantChoice:

@@ -11,6 +11,8 @@ from piggies_vetpharma_track.application.ports.external_identity_repository impo
 )
 from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.application.ports.tenant_selection_token import (
+    PROOF_OAUTH,
+    PROOF_PASSWORD,
     TenantChoice,
     TenantSelection,
     TenantSelectionTokenService,
@@ -26,7 +28,6 @@ from piggies_vetpharma_track.domain.identity.errors import (
     TokenExpiredError,
 )
 from piggies_vetpharma_track.domain.identity.external_login import normalize_email
-from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import PROOF_OAUTH, PROOF_PASSWORD
 
 
 @dataclass(frozen=True, slots=True)

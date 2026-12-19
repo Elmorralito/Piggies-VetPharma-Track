@@ -11,6 +11,11 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from piggies_vetpharma_track.application.insights_csv import (
+    row_count,
+    serialize_insights_payload,
+    to_csv,
+)
 from piggies_vetpharma_track.application.use_cases.insights_access import InsightsAccessResolver
 from piggies_vetpharma_track.application.use_cases.insights_phase7 import (
     ExportConfigurationHandler,
@@ -53,15 +58,6 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_sett
 )
 from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
-from piggies_vetpharma_track.presentation.api.insights_csv import row_count, to_csv
-from piggies_vetpharma_track.presentation.api.schemas.insights import (
-    ExpiryInsightsResponse,
-    MonthlyPurchasingResponse,
-    OverviewInsightsResponse,
-    PurchasingInsightsResponse,
-    StockInsightsResponse,
-    WasteInsightsResponse,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +143,7 @@ def _access(session: Session) -> InsightsAccessResolver:
 
 
 def _csv_artifact(*, name: str, payload: Any) -> tuple[str, str, int]:
-    body = to_csv(payload.model_dump(mode="json", exclude_none=True))
+    body = to_csv(serialize_insights_payload(payload))
     return f"{name}.csv", body, row_count(body)
 
 
@@ -171,44 +167,26 @@ def _run_export(  # pylint: disable=too-many-locals
             expiry=ExpiryHandler(access=access, query=query),
             fx=fx,
         ).handle(tenant_id=tenant_id, user_id=user_id, command=command)
-        filename, body, rows = _csv_artifact(
-            name="insights-overview",
-            payload=OverviewInsightsResponse.model_validate(overview),
-        )
+        filename, body, rows = _csv_artifact(name="insights-overview", payload=overview)
     elif job.kind == "export_stock":
         stock = StockHandler(access=access, query=query).handle(tenant_id=tenant_id, user_id=user_id, command=command)
-        filename, body, rows = _csv_artifact(
-            name="insights-stock",
-            payload=StockInsightsResponse.model_validate(stock),
-        )
+        filename, body, rows = _csv_artifact(name="insights-stock", payload=stock)
     elif job.kind == "export_waste":
         waste = WasteHandler(access=access, query=query).handle(tenant_id=tenant_id, user_id=user_id, command=command)
-        filename, body, rows = _csv_artifact(
-            name="insights-waste",
-            payload=WasteInsightsResponse.model_validate(waste),
-        )
+        filename, body, rows = _csv_artifact(name="insights-waste", payload=waste)
     elif job.kind == "export_purchasing":
         purchasing = PurchasingHandler(access=access, query=query).handle(
             tenant_id=tenant_id, user_id=user_id, command=command
         )
-        filename, body, rows = _csv_artifact(
-            name="insights-purchasing",
-            payload=PurchasingInsightsResponse.model_validate(purchasing),
-        )
+        filename, body, rows = _csv_artifact(name="insights-purchasing", payload=purchasing)
     elif job.kind == "export_purchasing_monthly":
         monthly = PurchasingMonthlyHandler(access=access, query=query).handle(
             tenant_id=tenant_id, user_id=user_id, command=command
         )
-        filename, body, rows = _csv_artifact(
-            name="insights-purchasing-monthly",
-            payload=MonthlyPurchasingResponse.model_validate(monthly),
-        )
+        filename, body, rows = _csv_artifact(name="insights-purchasing-monthly", payload=monthly)
     elif job.kind == "export_expiry":
         expiry = ExpiryHandler(access=access, query=query).handle(tenant_id=tenant_id, user_id=user_id, command=command)
-        filename, body, rows = _csv_artifact(
-            name="insights-expiry",
-            payload=ExpiryInsightsResponse.model_validate(expiry),
-        )
+        filename, body, rows = _csv_artifact(name="insights-expiry", payload=expiry)
     else:
         raise ValueError(f"unsupported export kind: {job.kind}")
     emit_outbox(

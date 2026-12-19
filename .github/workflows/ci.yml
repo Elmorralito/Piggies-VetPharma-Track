@@ -17,12 +17,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Framework reusable workflows, pinned to framework main until v0.1.0 is tagged (D1). The
+  # Framework reusable workflows, pinned to the commit of framework tag v0.1.1 (D1). The
   # framework repository uses SHA-256 object ids; zizmor only recognises 40-character SHA-1
   # pins, hence the unpinned-uses ignores on full 64-character commit ids (framework gap G8).
   secret-scan:
     name: Secrets
-    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-secret-scan.yml@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3 # main # zizmor: ignore[unpinned-uses]
+    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-secret-scan.yml@ec0990357f09405c16d43abd85cdc5197d92c435b176d1e94f02ee6fe1f4656d # v0.1.1 # zizmor: ignore[unpinned-uses]
     permissions:
       contents: read
     with:
@@ -31,13 +31,13 @@ jobs:
 
   actions-lint:
     name: Actions
-    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-actions-lint.yml@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3 # main # zizmor: ignore[unpinned-uses]
+    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-actions-lint.yml@ec0990357f09405c16d43abd85cdc5197d92c435b176d1e94f02ee6fe1f4656d # v0.1.1 # zizmor: ignore[unpinned-uses]
     permissions:
       contents: read
 
   python-quality:
     name: Python
-    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-python-quality.yml@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3 # main # zizmor: ignore[unpinned-uses]
+    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-python-quality.yml@ec0990357f09405c16d43abd85cdc5197d92c435b176d1e94f02ee6fe1f4656d # v0.1.1 # zizmor: ignore[unpinned-uses]
     permissions:
       contents: read
     with:
@@ -51,7 +51,7 @@ jobs:
 
   helm-check:
     name: Helm
-    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-helm-check.yml@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3 # main # zizmor: ignore[unpinned-uses]
+    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-helm-check.yml@ec0990357f09405c16d43abd85cdc5197d92c435b176d1e94f02ee6fe1f4656d # v0.1.1 # zizmor: ignore[unpinned-uses]
     permissions:
       contents: read
     with:
@@ -108,7 +108,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Elmorralito/papita-project-framework
-          ref: e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3
+          ref: ec0990357f09405c16d43abd85cdc5197d92c435b176d1e94f02ee6fe1f4656d
           path: .papita-framework
           persist-credentials: false
 

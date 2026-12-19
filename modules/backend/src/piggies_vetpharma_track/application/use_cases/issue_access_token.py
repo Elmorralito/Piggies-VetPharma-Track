@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from piggies_vetpharma_track.application.ports.password_hasher import PasswordHasher
 from piggies_vetpharma_track.application.ports.tenant_selection_token import (
+    PROOF_PASSWORD,
     TenantChoice,
     TenantSelectionTokenService,
 )
@@ -19,7 +20,6 @@ from piggies_vetpharma_track.application.ports.user_auth_repository import (
 )
 from piggies_vetpharma_track.domain.identity.errors import InvalidCredentialsError
 from piggies_vetpharma_track.domain.identity.external_login import normalize_email
-from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import PROOF_PASSWORD
 
 # Precomputed Argon2id hash of a constant so unknown-user logins pay verify cost.
 _TIMING_PAD_HASH = "$argon2id$v=19$m=65536,t=3,p=4$ExPRJouWxWgwGj1IXfpyMA$1TakAgc8FAhRj++Lx2FCmqB9wCiLbs9aW5xjZI05nLo"

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from piggies_vetpharma_track.application.ports.membership_status import MembershipStatusReader
 from piggies_vetpharma_track.application.ports.session_store import SessionStore
+from piggies_vetpharma_track.application.ports.token_service import AccessTokenService
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.errors import (
     InvalidTokenError,
     MembershipInactiveError,
     SessionIdleTimeoutError,
 )
-from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
 
 
 class ResolveAuthContextHandler:
@@ -19,7 +19,7 @@ class ResolveAuthContextHandler:
     def __init__(
         self,
         *,
-        tokens: JwtAccessTokenService,
+        tokens: AccessTokenService,
         sessions: SessionStore,
         memberships: MembershipStatusReader,
     ) -> None:

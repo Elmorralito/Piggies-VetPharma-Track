@@ -57,9 +57,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
 from piggies_vetpharma_track.reference import require_currency
 
 if TYPE_CHECKING:
-    from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
-        SqlAlchemyCatalogRepository,
-    )
+    from piggies_vetpharma_track.application.ports.catalog_query import ReceiptCatalogPort
 
 
 @dataclass(frozen=True, slots=True)
@@ -558,7 +556,7 @@ class ConfirmPurchaseOrderHandler:
         imports: ReceiptImportRepository | None = None,
         settings: TenantSettingsRepository | None = None,
         auto_receiver: PurchaseOrderAutoReceiver | None = None,
-        catalog: SqlAlchemyCatalogRepository | None = None,
+        catalog: ReceiptCatalogPort | None = None,
     ) -> None:
         self._repo = repo
         self._authorizer = authorizer

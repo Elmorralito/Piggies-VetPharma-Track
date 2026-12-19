@@ -1,27 +1,15 @@
-"""Argon2 password hashing adapter via pwdlib."""
+"""Argon2id password hashing adapter for the ``PasswordHasher`` port, backed by ``papita.auth``.
+
+Behaviour is the framework's: Argon2id with argon2-cffi defaults, verification that never raises
+on bad input, and a timing-equalising dummy verify for unknown or unusable hashes. Stored hashes
+written by the previous pwdlib adapter verify unchanged (same ``$argon2id$`` encoding and
+parameters); ``tests/auth/test_argon2_password_hasher_parity.py`` pins that.
+"""
 
 from __future__ import annotations
 
-from pwdlib import PasswordHash
+from papita.auth.passwords import Argon2PasswordHasher as _FrameworkArgon2PasswordHasher
 
 
-class Argon2PasswordHasher:
-    """Hash and verify passwords with Argon2 (default pwdlib recommended hasher)."""
-
-    def __init__(self) -> None:
-        self._hasher = PasswordHash.recommended()
-
-    def hash(self, password: str) -> str:
-        """Return an Argon2 hash of the plaintext password."""
-        return self._hasher.hash(password)
-
-    def verify(self, password: str, password_hash: str) -> bool:
-        """Return True when the plaintext matches the stored Argon2 hash."""
-        try:
-            return self._hasher.verify(password, password_hash)
-        # Keep separate clauses: ruff on 3.14 may unparenthesize a joint except,
-        # which breaks CI interrogate (Python 3.12 AST).
-        except ValueError:
-            return False
-        except TypeError:
-            return False
+class Argon2PasswordHasher(_FrameworkArgon2PasswordHasher):
+    """Hash and verify passwords through ``papita.auth``; no app-specific overrides."""

@@ -3,32 +3,20 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from piggies_vetpharma_track.application.ports.production_stage import ProductionStageRecord
 from piggies_vetpharma_track.domain.catalog.errors import (
     DuplicateProductionStageError,
     ProductionStageNotFoundError,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import ProductionStage
 
-
-@dataclass(frozen=True, slots=True)
-class ProductionStageRecord:  # pylint: disable=too-many-instance-attributes
-    """One tenant production stage."""
-
-    id: UUID
-    code: str
-    name: str
-    name_es: str | None
-    description: str | None
-    applies_to_all: bool
-    sort_order: int
-    is_active: bool
+__all__ = ["ProductionStageRecord", "SqlAlchemyProductionStageRepository"]
 
 
 def _record(row: ProductionStage) -> ProductionStageRecord:

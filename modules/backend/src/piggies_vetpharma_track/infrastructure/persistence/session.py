@@ -5,11 +5,16 @@ from __future__ import annotations
 from collections.abc import Iterator
 from uuid import UUID
 
-from sqlalchemy import create_engine, text
+from papita.data.tenancy import TenancyConfig, bind_tenant
+from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
+
+# Same GUC and NOBYPASSRLS role the migrations already install. Call sites keep
+# set_tenant_rls_context; the SQL is the framework helper.
+_TENANCY = TenancyConfig(app_role="piggies_app", setting_name="app.tenant_id")
 
 
 def build_sync_engine(settings: Settings) -> Engine:
@@ -31,11 +36,7 @@ def set_tenant_rls_context(session: Session, tenant_id: UUID) -> None:
     Switches to ``piggies_app`` (NOBYPASSRLS) so policies apply even when the
     login role is a superuser, then sets ``app.tenant_id`` for the transaction.
     """
-    session.execute(text("SET LOCAL ROLE piggies_app"))
-    session.execute(
-        text("SELECT set_config('app.tenant_id', :tenant_id, true)"),
-        {"tenant_id": str(tenant_id)},
-    )
+    bind_tenant(session.connection(), tenant_id, _TENANCY)
 
 
 def session_scope(factory: sessionmaker[Session]) -> Iterator[Session]:

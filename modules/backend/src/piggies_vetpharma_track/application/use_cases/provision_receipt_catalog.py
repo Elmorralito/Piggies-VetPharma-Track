@@ -10,6 +10,7 @@ from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.catalog_query import (
     CreateInventoryItemRequest,
+    ReceiptCatalogPort,
     UpdateInventoryItemRequest,
 )
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
@@ -55,9 +56,6 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     names_describe_same_product,
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import mark_as_sacks
-from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
-    SqlAlchemyCatalogRepository,
-)
 
 _RECEIPT_BASE_UOM = "ea"
 _RECEIPT_CURRENCY = "COP"
@@ -93,7 +91,7 @@ class ProvisionReceiptCatalogHandler:
         *,
         imports: ReceiptImportRepository,
         orders: ProcurementRepository,
-        catalog: SqlAlchemyCatalogRepository,
+        catalog: ReceiptCatalogPort,
         authorizer: AuthorizeSiteScopedActionHandler,
         uom: UomCompatibilityService,
         uow: UnitOfWork,

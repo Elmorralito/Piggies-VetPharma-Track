@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "papita_version": "0.1.0",
+  "papita_version": "0.0.0+unknown",
   "harnesses": [
     "cursor",
     "claude",
@@ -15,6 +15,11 @@
   ],
   "components": [
     "core",
+    "web",
+    "data",
+    "auth",
+    "redis",
+    "testing",
     "cli",
     "release",
     "ci",
@@ -31,7 +36,7 @@
     },
     {
       "path": ".cursor/CLAUDE.md",
-      "sha256": "9df75a43b2186e9b7ee9078dae981ffd2c704e4b877e25dffa52b75bdd7ce658"
+      "sha256": "4e128f520a16af3286b135a8dd9853981039dcecea89f58024d9922faf9ad2b6"
     },
     {
       "path": ".cursor/agents/papita-guardrail-check.md",
@@ -46,6 +51,10 @@
       "sha256": "518571b6d281255bad17a71d751d410e4339677bf1c6eeca6d40e671d021f7a7"
     },
     {
+      "path": ".cursor/rules/papita/components/auth.mdc",
+      "sha256": "8c1045c5009cc9e033a7e0fb0c531cf4a21609d3dd67926f8de65085f1259be8"
+    },
+    {
       "path": ".cursor/rules/papita/components/ci.mdc",
       "sha256": "39099af04ef9acecdceb1f24b33f149d1e0ce0658035afe7c2e1c2ae884bd5eb"
     },
@@ -58,12 +67,28 @@
       "sha256": "9c498db27df242e409e042ed6e38c608f6789bf2602c8063edc09513e9304c75"
     },
     {
+      "path": ".cursor/rules/papita/components/data.mdc",
+      "sha256": "ecb250be1ec34dbac5e9ba38bc74d82966b6dcca54c3acc8230de6eafda3f41c"
+    },
+    {
       "path": ".cursor/rules/papita/components/design.mdc",
       "sha256": "314b90f0122ea336c1b476494243df7c5fc926f65497bd9fbd3375f8a070bd6a"
     },
     {
+      "path": ".cursor/rules/papita/components/redis.mdc",
+      "sha256": "3e704166bfecf87acdf2186bdd4609efc33b05c7b481ac9d80b0e5691c9decd4"
+    },
+    {
       "path": ".cursor/rules/papita/components/release.mdc",
       "sha256": "d0eb50ec3b63301e9982c24c40022577d494c483a7e38cae2d58cac128bd9acd"
+    },
+    {
+      "path": ".cursor/rules/papita/components/testing.mdc",
+      "sha256": "fac4d896cc1dcc082136b3b5d6d0fbc22df331b4e870a1539b7cb5ae9069b727"
+    },
+    {
+      "path": ".cursor/rules/papita/components/web.mdc",
+      "sha256": "683dbec3060cec26491f96d8bb81a9691f918222d7362008d46ca89259ab2562"
     },
     {
       "path": ".cursor/rules/papita/core/adapters.mdc",
@@ -71,7 +96,7 @@
     },
     {
       "path": ".cursor/rules/papita/core/architecture.mdc",
-      "sha256": "beea6039731b285716a83d8c8285d117e5963f2680baa64c911f701b8ca44253"
+      "sha256": "ec95ed23f0c378af609219368821ba4319ba6a03702984142d2e6fd89c458f13"
     },
     {
       "path": ".cursor/rules/papita/core/conventions.mdc",
@@ -115,7 +140,11 @@
     },
     {
       "path": ".cursor/skills/papita-framework/SKILL.md",
-      "sha256": "8061b42af8c993bdd49b378a63ab328857f22507c985243d9a0caa216afb9b8c"
+      "sha256": "0276a97b21c0d3352155180dbe08f7dadbfc7cd4e4faf7540fd3411ee6e090d4"
+    },
+    {
+      "path": ".cursor/skills/papita-framework/references/auth.md",
+      "sha256": "4fe75db304c0a5279bda6c6a8c981a410208316731aa3d89bbdc7ab1cac5d78e"
     },
     {
       "path": ".cursor/skills/papita-framework/references/ci.md",
@@ -130,12 +159,28 @@
       "sha256": "4002c55a021680d85a329adb6958d026d71219984f49bc909e0caba651c8ed0b"
     },
     {
+      "path": ".cursor/skills/papita-framework/references/data.md",
+      "sha256": "e69c1e4473b77150d6321c43b94af18282a0324b54081c577f53b6333c4919a8"
+    },
+    {
       "path": ".cursor/skills/papita-framework/references/design.md",
       "sha256": "63582283779cf1d530334535b79095880fb0ab18629f09773ca3264fbed09ebe"
     },
     {
+      "path": ".cursor/skills/papita-framework/references/redis.md",
+      "sha256": "b5e0585e0b5b057dedd14b2f004f7dc703fca252467bc34dd7e50f089004d923"
+    },
+    {
       "path": ".cursor/skills/papita-framework/references/release.md",
       "sha256": "c933eca136df526133910a532f19488799e2923b9fdaaa176b40cb12af8f3934"
+    },
+    {
+      "path": ".cursor/skills/papita-framework/references/testing.md",
+      "sha256": "93a67acbdf5e80864a886d12e818311204963fd7977072464f84b1d30d7e2722"
+    },
+    {
+      "path": ".cursor/skills/papita-framework/references/web.md",
+      "sha256": "89f9b2c518dbc44415e9cd24ff110580354e1e0d1c0102e25d0a8c4eb3f4fa4d"
     },
     {
       "path": ".cursor/skills/plan-issue/SKILL.md",
