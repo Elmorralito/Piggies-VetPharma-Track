@@ -93,7 +93,12 @@ omit = [
 target-version = "py314"
 line-length = 120
 src = ["modules/backend/src", "modules/backend/tests"]
-extend-exclude = [".papita-framework", ".cursor/hooks/papita_hooks.py"]
+extend-exclude = [
+    ".papita-framework",
+    ".cursor/hooks/papita_hooks.py",
+    ".cursor/rules/papita",
+    ".cursor/skills/papita-framework",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
