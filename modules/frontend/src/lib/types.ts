@@ -1,12 +1,11 @@
-export type SiteRoleGrant = {
-  role_code: string;
-  site_id: string;
-};
+import type { components } from "@/types/api";
 
-export type SitePermissions = {
-  site_id: string;
-  permissions: string[];
-};
+/** Helper to alias generated OpenAPI schemas while retiring hand-written types incrementally. */
+export type ApiSchema<K extends keyof components["schemas"]> = components["schemas"][K];
+
+export type SiteRoleGrant = ApiSchema<"SiteRoleGrantResponse">;
+
+export type SitePermissions = ApiSchema<"SitePermissionsResponse">;
 
 export type AuthContext = {
   tenant_id: string;
@@ -95,13 +94,8 @@ export type TrackedMetric = {
   history: Array<{ period_start: string; quantity: string }>;
 };
 
-export type BandRules = {
-  lookback_periods: number;
+export type BandRules = Omit<ApiSchema<"BandRulesResponse">, "tolerance_mode"> & {
   tolerance_mode: TrackingToleranceMode;
-  tolerance_value: string;
-  alerting_metrics: string[];
-  /** Setting key → item | item_class | site | tenant | system */
-  levels: Record<string, string>;
 };
 
 export type TrackingRow = {
@@ -243,158 +237,43 @@ export type InventoryItem = {
   } | null;
 };
 
-export type StockOnHand = {
-  item_id: string;
-  bin_id: string;
-  quantity: string;
-  quantity_uom: string | null;
-};
+export type StockOnHand = ApiSchema<"StockOnHandResponse">;
 
-export type BinContents = {
-  bin_id: string;
-  lines: Array<{
-    item_id: string;
-    quantity: string;
-    quantity_uom: string | null;
-  }>;
-};
+export type BinContents = ApiSchema<"BinContentsResponse">;
 
-export type StorageKindBreakdown = {
-  sack_storage_weight: string;
-  weight_hopper_weight: string;
-  volume_hopper_weight: string;
-  general_weight: string;
-  total_weight: string;
-};
+export type StorageKindBreakdown = ApiSchema<"StorageKindBreakdownResponse">;
 
-export type SackDerivedCount = {
-  whole_sacks: number;
-  open_remainder: string;
-  sack_weight: string;
-};
+export type SackDerivedCount = ApiSchema<"SackDerivedCountResponse">;
 
-export type HopperLevel = {
-  capacity: string | null;
-  capacity_uom: string | null;
-  capacity_kind: string | null;
-  level: string | null;
-  fill_pct: string | null;
-  fill_available: boolean;
-  mixed_items: number;
-  missing_density_item_ids: string[];
-};
+export type HopperLevel = ApiSchema<"HopperLevelResponse">;
 
-export type FeedBinItemBalance = {
-  item_id: string;
-  item_code: string;
-  item_name: string;
-  base_uom: string;
-  weight_in_base_uom: string;
-  weight_in_tenant_uom: string;
-  sack_weight: string | null;
-  bulk_density: string | null;
-  sack_count: SackDerivedCount | null;
-};
+export type FeedBinItemBalance = ApiSchema<"FeedBinItemBalanceResponse">;
 
-export type FeedBinStorage = {
-  bin_id: string;
-  bin_code: string;
-  bin_name: string;
-  pen_id: string;
-  barn_id: string;
-  site_id: string;
-  storage_kind: BinStorageKind | string;
-  weight_uom: string;
-  total_weight: string;
-  items: FeedBinItemBalance[];
-  hopper_level: HopperLevel | null;
-};
+export type FeedBinStorage = ApiSchema<"FeedBinStorageResponse">;
 
-export type FeedBarnStorage = {
-  barn_id: string;
-  barn_code: string;
-  barn_name: string;
-  site_id: string;
+export type FeedBarnStorage = Omit<
+  ApiSchema<"FeedBarnStorageResponse">,
+  "effective_feed_storage_mode"
+> & {
   effective_feed_storage_mode: FeedStorageMode;
-  inherited_mode: boolean;
-  weight_uom: string;
-  breakdown: StorageKindBreakdown;
-  bins: FeedBinStorage[];
 };
 
-export type FeedSiteStorage = {
-  site_id: string;
-  site_code: string;
-  site_name: string;
+export type FeedSiteStorage = Omit<
+  ApiSchema<"FeedSiteStorageResponse">,
+  "feed_storage_mode" | "barns"
+> & {
   feed_storage_mode: FeedStorageMode;
-  weight_uom: string;
-  breakdown: StorageKindBreakdown;
   barns: FeedBarnStorage[];
 };
 
-export type FeedStorageSummary = {
-  weight_uom: string;
-  totals: StorageKindBreakdown;
+export type FeedStorageSummary = Omit<ApiSchema<"FeedStorageSummaryResponse">, "sites"> & {
   sites: FeedSiteStorage[];
 };
 
-export type FeedItemControlSignal = {
-  site_id: string;
-  site_code: string;
-  site_name: string;
-  item_id: string;
-  item_code: string;
-  item_name: string;
-  weight_uom: string;
-  on_hand_weight: string;
-  consumed_weight: string;
-  received_weight: string;
-  consumption_purchase_ratio: string | null;
-  avg_daily_consumed_weight: string;
-  cover_days: string | null;
-};
+export type FeedItemControlSignal = ApiSchema<"FeedItemControlSignalResponse">;
 
-export type FeedOverReceiptSignal = {
-  purchase_order_id: string;
-  po_number: string;
-  line_id: string;
-  line_number: number;
-  site_id: string;
-  site_code: string;
-  site_name: string;
-  item_id: string;
-  item_code: string;
-  item_name: string;
-  weight_uom: string;
-  ordered_weight: string;
-  received_weight: string;
-  over_receipt_weight: string;
-  ordered_sacks: string | null;
-  received_sacks: string | null;
-  over_receipt_sacks: string | null;
-};
+export type FeedOverReceiptSignal = ApiSchema<"FeedOverReceiptSignalResponse">;
 
-export type FeedCountVarianceSignal = {
-  count_id: string;
-  closed_at: string;
-  site_id: string;
-  barn_id: string;
-  bin_id: string;
-  bin_code: string;
-  item_id: string;
-  item_code: string;
-  item_name: string;
-  weight_uom: string;
-  expected_weight: string;
-  counted_weight: string;
-  variance_weight: string;
-  variance_pct: string | null;
-};
+export type FeedCountVarianceSignal = ApiSchema<"FeedCountVarianceSignalResponse">;
 
-export type FeedControlSignals = {
-  weight_uom: string;
-  window_days: number;
-  item_signals: FeedItemControlSignal[];
-  over_receipts: FeedOverReceiptSignal[];
-  count_variances: FeedCountVarianceSignal[];
-};
+export type FeedControlSignals = ApiSchema<"FeedControlSignalsResponse">;

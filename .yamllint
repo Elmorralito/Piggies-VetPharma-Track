@@ -8,6 +8,7 @@ yaml-files:
 ignore: |
   .venv/
   deploy/helm/**/templates/
+  modules/frontend/pnpm-lock.yaml
 
 rules:
   anchors: enable

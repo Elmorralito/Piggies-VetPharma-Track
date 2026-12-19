@@ -1,15 +1,17 @@
 "use client";
 
-
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Select } from "@/components/Select";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
 import { ACCESS_REQUEST_ROLE_CODES, siteRoleLabel } from "@/lib/site-roles";
 
@@ -24,31 +26,70 @@ type AccessRequest = {
   expires_at: string;
 };
 
+type DecideVariables = {
+  requestId: string;
+  decision: "approve" | "reject";
+  note?: string;
+  adminLabel?: string;
+  grants: Array<{ role_code: string; site_id: string }>;
+};
+
 export default function AdminAccessRequestsPage() {
   const { auth, sites } = useSelectedBin();
   const t = useMessages();
-  const [items, setItems] = useState<AccessRequest[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const queryClient = useQueryClient();
+  const isAdmin = hasTenantAdmin(auth);
+  const listQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource("admin-access-requests")
+        .lists(),
+    [auth.tenant_id, auth.user_id],
+  );
+
+  const [validationError, setValidationError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [roleCode, setRoleCode] = useState<string>(ACCESS_REQUEST_ROLE_CODES[0]);
   const [siteId, setSiteId] = useState("");
 
-  const load = useCallback(async () => {
-    try {
+  const accessRequestsQuery = useQuery({
+    queryKey: listQueryKey,
+    enabled: isAdmin,
+    queryFn: async () => {
       const body = await apiFetch<{ items: AccessRequest[] }>("admin/access-requests");
-      setItems(body.items ?? []);
-      setError(null);
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }, []);
+      return body.items ?? [];
+    },
+  });
 
-  useEffect(() => {
-    if (hasTenantAdmin(auth)) {
-      void load();
-    }
-  }, [auth, load]);
+  const decideMutation = useMutation<void, unknown, DecideVariables>({
+    mutationFn: idempotentMutation(async (vars: DecideVariables, idempotencyKey: string) => {
+      await apiFetch(`admin/access-requests/${vars.requestId}/decide`, {
+        method: "POST",
+        idempotencyKey,
+        body: {
+          decision: vars.decision,
+          note: vars.note,
+          admin_label: vars.adminLabel,
+          grants: vars.grants,
+        },
+      });
+    }),
+    onSuccess: async (_data, vars) => {
+      setMessage(
+        vars.decision === "approve" ? t.admin.accessRequestApproved : t.admin.accessRequestRejected,
+      );
+      setSelectedId(null);
+      setValidationError(null);
+      await queryClient.invalidateQueries({ queryKey: listQueryKey });
+    },
+    onError: () => {
+      setMessage(null);
+    },
+  });
 
   useEffect(() => {
     if (!selectedId) return;
@@ -56,13 +97,19 @@ export default function AdminAccessRequestsPage() {
     setSiteId(sites[0]?.id ?? "");
   }, [selectedId, sites]);
 
-  if (!hasTenantAdmin(auth)) {
+  if (!isAdmin) {
     return (
       <div className="max-w-xl">
         <ErrorPanel title={t.admin.accessDeniedTitle} guidance={t.admin.accessDeniedGuidance} />
       </div>
     );
   }
+
+  const items = accessRequestsQuery.data ?? [];
+  const error =
+    validationError ??
+    (decideMutation.error ? formatApiError(decideMutation.error) : null) ??
+    (accessRequestsQuery.error ? formatApiError(accessRequestsQuery.error) : null);
 
   async function decide(event: FormEvent<HTMLFormElement>, decision: "approve" | "reject") {
     event.preventDefault();
@@ -71,28 +118,17 @@ export default function AdminAccessRequestsPage() {
     const adminLabel = String(form.get("admin_label") ?? "").trim();
     const note = String(form.get("note") ?? "").trim();
     if (decision === "approve" && (!roleCode || !siteId)) {
-      setError({ title: t.admin.accessRequestDecide, guidance: t.admin.accessRequestRoleHelp });
+      setValidationError({ title: t.admin.accessRequestDecide, guidance: t.admin.accessRequestRoleHelp });
       return;
     }
-    try {
-      await apiFetch(`admin/access-requests/${selectedId}/decide`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          decision,
-          note: note || undefined,
-          admin_label: adminLabel || undefined,
-          grants: decision === "approve" ? [{ role_code: roleCode, site_id: siteId }] : [],
-        },
-      });
-      setMessage(decision === "approve" ? t.admin.accessRequestApproved : t.admin.accessRequestRejected);
-      setSelectedId(null);
-      setError(null);
-      await load();
-    } catch (err) {
-      setError(formatApiError(err));
-      setMessage(null);
-    }
+    setValidationError(null);
+    await decideMutation.mutateAsync({
+      requestId: selectedId,
+      decision,
+      note: note || undefined,
+      adminLabel: adminLabel || undefined,
+      grants: decision === "approve" ? [{ role_code: roleCode, site_id: siteId }] : [],
+    }).catch(() => undefined);
   }
 
   const selected = items.find((item) => item.id === selectedId) ?? null;
@@ -187,12 +223,17 @@ export default function AdminAccessRequestsPage() {
               <textarea name="note" maxLength={500} rows={2} className="w-full border border-line px-2.5 py-2" />
             </FormField>
             <div className="sm:col-span-2 flex gap-3">
-              <button type="submit" className="vp-btn-primary px-4 py-2">
+              <button
+                type="submit"
+                disabled={decideMutation.isPending}
+                className="vp-btn-primary px-4 py-2 disabled:opacity-60"
+              >
                 {t.admin.accessRequestApprove}
               </button>
               <button
                 type="button"
-                className="border border-line px-4 py-2"
+                disabled={decideMutation.isPending}
+                className="border border-line px-4 py-2 disabled:opacity-60"
                 onClick={(event) => {
                   const form = event.currentTarget.form;
                   if (!form) return;

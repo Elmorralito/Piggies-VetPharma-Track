@@ -2,22 +2,34 @@
   "name": "piggies-vetpharma-track-frontend",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test src/lib/oauth-transaction.test.ts src/lib/auth-http.origin.test.ts src/lib/releaseTag.test.ts src/lib/monthCuts.test.ts src/lib/balanceAggregate.test.ts src/lib/tabularDownload.test.ts src/lib/monthlyPurchasesSheet.test.ts src/lib/monthlyProducts.test.ts src/lib/dashboardTabs.test.ts src/lib/balanceCapabilities.test.ts src/lib/insightsFilters.test.ts src/lib/insightsTriage.test.ts src/lib/formatDate.test.ts src/lib/selectOptions.test.ts src/lib/receiptStatusTones.test.ts src/lib/feedStorage.test.ts src/content/help/kpiCodes.test.ts src/lib/insightsKpisSpark.test.ts src/lib/modules.access.test.ts src/lib/formatApiError.test.ts src/components/table-prefs/applyPrefs.test.ts 'src/app/(app)/catalog/tags.test.ts' 'src/app/(app)/procurement/poLines.test.ts' src/app/routeInventory.test.ts 'src/app/(app)/insights/balance/chartWindow.test.ts'",
+    "typegen": "papita-typegen --spec ../backend/tests/contracts/openapi.v1.json --out src/types/api.d.ts",
+    "typegen:check": "papita-typegen --spec ../backend/tests/contracts/openapi.v1.json --out src/types/api.d.ts --check",
+    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test src/lib/oauth-transaction.test.ts src/lib/auth-http.origin.test.ts src/lib/bff-proxy.test.ts src/lib/releaseTag.test.ts src/lib/monthCuts.test.ts src/lib/balanceAggregate.test.ts src/lib/tabularDownload.test.ts src/lib/monthlyPurchasesSheet.test.ts src/lib/monthlyProducts.test.ts src/lib/dashboardTabs.test.ts src/lib/balanceCapabilities.test.ts src/lib/insightsFilters.test.ts src/lib/insightsTriage.test.ts src/lib/formatDate.test.ts src/lib/selectOptions.test.ts src/lib/receiptStatusTones.test.ts src/lib/feedStorage.test.ts src/content/help/kpiCodes.test.ts src/lib/insightsKpisSpark.test.ts src/lib/modules.access.test.ts src/lib/formatApiError.test.ts src/components/table-prefs/applyPrefs.test.ts 'src/app/(app)/catalog/tags.test.ts' 'src/app/(app)/procurement/poLines.test.ts' src/app/routeInventory.test.ts 'src/app/(app)/insights/balance/chartWindow.test.ts'",
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@papita/next-bff": "github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/next-bff",
+    "@papita/ui": "github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/ui",
+    "@papita/web-core": "github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/web-core",
+    "@papita/web-data": "github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/web-data",
+    "@tanstack/react-query": "^5.90.0",
     "next": "16.4.5",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@papita/openapi-typegen": "github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/openapi-typegen",
     "@playwright/test": "^1.55.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
@@ -27,5 +39,14 @@
     "eslint-config-next": "15.5.4",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@papita/next-bff",
+      "@papita/openapi-typegen",
+      "@papita/ui",
+      "@papita/web-core",
+      "@papita/web-data"
+    ]
   }
 }

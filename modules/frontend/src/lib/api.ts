@@ -1,3 +1,12 @@
+import {
+  createApiClient,
+  filenameFromContentDisposition,
+  generateIdempotencyKey,
+  isApiError,
+  type ApiError,
+  type QueryParams,
+} from "@papita/web-core";
+
 import { getActiveMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError, type ApiErrorBody } from "@/lib/errors";
 import { formatApiError as formatApiErrorInner } from "@/lib/formatApiError";
@@ -55,8 +64,38 @@ const UNCACHED_GET_PREFIXES = [
   "/api/auth/",
 ];
 
+const proxyClient = createApiClient({ baseUrl: "/api/proxy", timeoutMs: 0 });
+const directApiClient = createApiClient({ baseUrl: "/api", timeoutMs: 0 });
+
+/** Strip empty-string filter values so optional UUID/date/enum query params never hit FastAPI 422. */
+function cleanQueryParams(
+  searchParams?: Record<string, string | string[] | undefined>,
+): QueryParams | undefined {
+  if (!searchParams) return undefined;
+  const cleaned: Record<string, string | string[]> = {};
+  let hasAny = false;
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (Array.isArray(value)) {
+      const nonEmpty = value.filter((entry) => entry !== "");
+      if (nonEmpty.length > 0) {
+        cleaned[key] = nonEmpty;
+        hasAny = true;
+      }
+      continue;
+    }
+    if (value !== undefined && value !== "") {
+      cleaned[key] = value;
+      hasAny = true;
+    }
+  }
+  return hasAny ? cleaned : undefined;
+}
+
 function buildUrl(path: string, searchParams?: Record<string, string | string[] | undefined>) {
-  const url = new URL(path, typeof window === "undefined" ? "http://localhost" : window.location.origin);
+  const url = new URL(
+    path,
+    typeof window === "undefined" ? "http://localhost" : window.location.origin,
+  );
   if (searchParams) {
     for (const [key, value] of Object.entries(searchParams)) {
       if (Array.isArray(value)) {
@@ -75,12 +114,18 @@ function buildUrl(path: string, searchParams?: Record<string, string | string[] 
 
 function isUncachedGet(requestUrl: string): boolean {
   const pathOnly = requestUrl.split("?")[0] ?? requestUrl;
-  return UNCACHED_GET_PREFIXES.some((prefix) => pathOnly === prefix || pathOnly.startsWith(prefix));
+  return UNCACHED_GET_PREFIXES.some(
+    (prefix) => pathOnly === prefix || pathOnly.startsWith(prefix),
+  );
 }
 
 /** Register a side-effect when the GET cache is cleared (identity change / mutations). */
-export function onApiGetCacheClear(hook: () => void): void {
+export function onApiGetCacheClear(hook: () => void): () => void {
   getCacheClearHooks.push(hook);
+  return () => {
+    const idx = getCacheClearHooks.indexOf(hook);
+    if (idx !== -1) getCacheClearHooks.splice(idx, 1);
+  };
 }
 
 /** Drop cached GETs (logout, tenant switch, or after identity change). */
@@ -108,7 +153,10 @@ function pruneExpiredGetCache(now = Date.now()): void {
 function isLocalRateLimitedBody(text: string, parsed: unknown): boolean {
   if (text.trim() === "local_rate_limited") return true;
   const body = parsed as ApiErrorBody | null;
-  return body?.error?.message === "local_rate_limited" || body?.error?.error_code === "LOCAL_RATE_LIMITED";
+  return (
+    body?.error?.message === "local_rate_limited" ||
+    body?.error?.error_code === "LOCAL_RATE_LIMITED"
+  );
 }
 
 function parseRetryAfterSeconds(response: Response): number | undefined {
@@ -123,21 +171,62 @@ function parseRetryAfterSeconds(response: Response): number | undefined {
   return undefined;
 }
 
-async function apiFetchOnce<T>(path: string, options: ClientOptions): Promise<T> {
-  const method = (options.method ?? "GET").toUpperCase();
-  const headers: Record<string, string> = { Accept: "application/json" };
+function toApiClientError(err: ApiError, requestUrl: string, method: string): ApiClientError {
+  if (
+    err.status === 429 ||
+    err.errorCode === "LOCAL_RATE_LIMITED" ||
+    err.message === "local_rate_limited"
+  ) {
+    return new ApiClientError(429, {
+      error: {
+        error_code: "LOCAL_RATE_LIMITED",
+        message: "local_rate_limited",
+        details: {
+          path: requestUrl,
+          method,
+          ...(err.retryAfterSeconds !== null
+            ? { retry_after_seconds: err.retryAfterSeconds }
+            : {}),
+        },
+        ...(err.correlationId ? { correlation_id: err.correlationId } : {}),
+      },
+    });
+  }
+  if (/^HTTP_\d+$/.test(err.errorCode)) {
+    const { common } = getActiveMessages();
+    return new ApiClientError(err.status, {
+      error: {
+        error_code: "CLIENT_ERROR",
+        message: common.requestFailed.replace("{status}", String(err.status)),
+        ...(err.correlationId ? { correlation_id: err.correlationId } : {}),
+      },
+    });
+  }
+  return new ApiClientError(err.status, {
+    error: {
+      error_code: err.errorCode,
+      message: err.message,
+      details: { ...err.details },
+      ...(err.correlationId ? { correlation_id: err.correlationId } : {}),
+    },
+  });
+}
+
+async function authBffFetch<T>(
+  requestUrl: string,
+  method: string,
+  options: ClientOptions,
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+  };
   if (method !== "GET" && method !== "HEAD") {
     headers["Content-Type"] = "application/json";
     if (options.idempotencyKey) {
       headers["Idempotency-Key"] = options.idempotencyKey;
     }
   }
-
-  const proxyPath = path.startsWith("/api/")
-    ? path
-    : `/api/proxy/${path.replace(/^\//, "")}`;
-  const requestUrl = buildUrl(proxyPath, options.searchParams);
-
   const response = await fetch(requestUrl, {
     method,
     headers,
@@ -182,19 +271,75 @@ async function apiFetchOnce<T>(path: string, options: ClientOptions): Promise<T>
     throw new ApiClientError(response.status, {
       error: {
         error_code: "CLIENT_ERROR",
-        message:
-          text ||
-          common.requestFailed.replace("{status}", String(response.status)),
+        message: text || common.requestFailed.replace("{status}", String(response.status)),
       },
     });
   }
 
-  // Mutations invalidate cached GETs so reload() cannot serve pre-write payloads.
-  if (method !== "GET" && method !== "HEAD") {
+  return parsed as T;
+}
+
+async function apiFetchOnce<T>(path: string, options: ClientOptions): Promise<T> {
+  const method = (options.method ?? "GET").toUpperCase();
+  const isDirectApi = path.startsWith("/api/");
+  const proxyPath = isDirectApi ? path : `/api/proxy/${path.replace(/^\//, "")}`;
+  const requestUrl = buildUrl(proxyPath, options.searchParams);
+
+  // Direct /api/auth/* BFF mutations (login, OAuth tenant selection) do not carry
+  // an Idempotency-Key; keep them on same-origin fetch without bypassing /api/proxy/*.
+  if (isDirectApi && method !== "GET" && method !== "HEAD" && !options.idempotencyKey) {
+    const result = await authBffFetch<T>(requestUrl, method, options);
     clearApiGetCache();
+    return result;
   }
 
-  return parsed as T;
+  const client = isDirectApi ? directApiClient : proxyClient;
+  const relativePath = isDirectApi
+    ? path.replace(/^\/api\/?/, "")
+    : path.replace(/^\//, "");
+  const query = cleanQueryParams(options.searchParams);
+  const reqOpts = { query, signal: options.signal };
+
+  try {
+    let result: T;
+    if (method === "GET") {
+      result = await client.get<T>(relativePath, reqOpts);
+    } else if (method === "POST") {
+      result = await client.post<T>(relativePath, options.body, {
+        ...reqOpts,
+        idempotencyKey: options.idempotencyKey ?? "",
+      });
+    } else if (method === "PUT") {
+      result = await client.put<T>(relativePath, options.body, {
+        ...reqOpts,
+        idempotencyKey: options.idempotencyKey ?? "",
+      });
+    } else if (method === "PATCH") {
+      result = await client.patch<T>(relativePath, options.body, {
+        ...reqOpts,
+        idempotencyKey: options.idempotencyKey ?? "",
+      });
+    } else if (method === "DELETE") {
+      result = await client.delete<T>(relativePath, {
+        ...reqOpts,
+        body: options.body,
+        idempotencyKey: options.idempotencyKey ?? "",
+      });
+    } else {
+      result = await authBffFetch<T>(requestUrl, method, options);
+    }
+
+    // Mutations invalidate cached GETs so reload() cannot serve pre-write payloads.
+    if (method !== "GET" && method !== "HEAD") {
+      clearApiGetCache();
+    }
+    return result;
+  } catch (err) {
+    if (isApiError(err)) {
+      throw toApiClientError(err, requestUrl, method);
+    }
+    throw err;
+  }
 }
 
 /** Browser → same-origin BFF proxy (JWT stays in httpOnly cookie). */
@@ -242,21 +387,7 @@ export async function apiFetch<T>(path: string, options: ClientOptions = {}): Pr
 }
 
 export function newIdempotencyKey(): string {
-  return crypto.randomUUID();
-}
-
-function filenameFromContentDisposition(header: string | null): string | null {
-  if (!header) return null;
-  const utf = /filename\*=UTF-8''([^;]+)/i.exec(header);
-  if (utf?.[1]) {
-    try {
-      return decodeURIComponent(utf[1].trim());
-    } catch {
-      return utf[1].trim();
-    }
-  }
-  const plain = /filename="?([^";]+)"?/i.exec(header);
-  return plain?.[1]?.trim() || null;
+  return generateIdempotencyKey();
 }
 
 /** Browser → BFF proxy for non-JSON bodies (Insights job artifacts). */
@@ -265,7 +396,10 @@ export async function apiFetchBlob(
   options: ClientOptions = {},
 ): Promise<{ blob: Blob; filename: string | null; contentType: string | null }> {
   const method = (options.method ?? "GET").toUpperCase();
-  const headers: Record<string, string> = { Accept: "*/*" };
+  const headers: Record<string, string> = {
+    Accept: "*/*",
+    "X-Requested-With": "XMLHttpRequest",
+  };
   if (method !== "GET" && method !== "HEAD") {
     headers["Content-Type"] = "application/json";
     if (options.idempotencyKey) {

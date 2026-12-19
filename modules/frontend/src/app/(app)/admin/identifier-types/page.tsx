@@ -1,8 +1,11 @@
 "use client";
 
 
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Select } from "@/components/Select";
-import { FormEvent, useEffect, useId, useState } from "react";
+import { FormEvent, useId, useMemo, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FeedbackFlash } from "@/components/FeedbackFlash";
@@ -14,7 +17,7 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { hasTenantAdmin } from "@/lib/acl";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { identifierTypeDisplayName } from "@/lib/identifierTypeLabel";
 import {
@@ -53,10 +56,21 @@ export default function AdminIdentifierTypesPage() {
   const t = useMessages();
   const a = t.admin;
   const { locale } = useLocale();
+  const queryClient = useQueryClient();
+  const isAdmin = hasTenantAdmin(auth);
+  const listQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource("admin-supplier-identifier-types")
+        .lists(),
+    [auth.tenant_id, auth.user_id],
+  );
   const createLocaleBlockId = useId();
   const editLocaleBlockId = useId();
-  const [types, setTypes] = useState<IdentifierType[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const [mutationError, setMutationError] = useState<{ title: string; guidance: string } | null>(null);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -66,22 +80,64 @@ export default function AdminIdentifierTypesPage() {
   const tenantDefaultLocale = settings.default_locale as Locale;
   const defaultNameHelp = a.localeDefaultNameHelp.replace("{language}", LOCALE_LABELS[tenantDefaultLocale]);
 
-  async function reload() {
-    const data = await apiFetch<{ items: IdentifierType[] }>("admin/supplier-identifier-types");
-    setTypes(
-      (data.items ?? []).map((item) => ({
+  const typesQuery = useQuery({
+    queryKey: listQueryKey,
+    enabled: isAdmin,
+    queryFn: async () => {
+      const data = await apiFetch<{ items: IdentifierType[] }>("admin/supplier-identifier-types");
+      return (data.items ?? []).map((item) => ({
         ...item,
         name_es: item.name_es ?? null,
-      })),
-    );
-  }
+      }));
+    },
+  });
 
-  useEffect(() => {
-    if (!hasTenantAdmin(auth)) return;
-    void reload().catch((err) => setError(formatApiError(err)));
-  }, [auth]);
+  const createMutation = useMutation({
+    mutationFn: idempotentMutation(
+      async (
+        body: { code: string; name: string; name_es?: string | null; data_type: string },
+        idempotencyKey: string,
+      ) => {
+        await apiFetch("admin/supplier-identifier-types", {
+          method: "POST",
+          idempotencyKey,
+          body,
+        });
+      },
+    ),
+    onSuccess: async () => {
+      setCreateLocaleRows([]);
+      setFeedback({ tone: "ok", text: a.identifierTypeCreated });
+      await queryClient.invalidateQueries({ queryKey: listQueryKey });
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_SUPPLIER_IDENTIFIER_TYPE") {
+        setFeedback({ tone: "exists", text: a.identifierTypeExists });
+        return;
+      }
+      setMutationError(formatApiError(err));
+    },
+  });
 
-  if (!hasTenantAdmin(auth)) {
+  const patchMutation = useMutation({
+    mutationFn: idempotentMutation(
+      async (vars: { id: string; body: Record<string, unknown> }, idempotencyKey: string) => {
+        await apiFetch(`admin/supplier-identifier-types/${vars.id}`, {
+          method: "PATCH",
+          idempotencyKey,
+          body: vars.body,
+        });
+      },
+    ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: listQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+    },
+  });
+
+  if (!isAdmin) {
     return (
       <div className="max-w-xl">
         <ErrorPanel title={a.accessDeniedTitle} guidance={a.accessDeniedGuidance} />
@@ -89,50 +145,35 @@ export default function AdminIdentifierTypesPage() {
     );
   }
 
+  const types = typesQuery.data ?? [];
+  const error = mutationError ?? (typesQuery.error ? formatApiError(typesQuery.error) : null);
+
   async function onCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    setMutationError(null);
     setFeedback(null);
     const form = event.currentTarget;
     const data = new FormData(form);
     const stored = joinLocaleNames(String(data.get("name")), createLocaleRows, tenantDefaultLocale);
     try {
-      await apiFetch("admin/supplier-identifier-types", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          code: String(data.get("code")),
-          name: stored.name,
-          name_es: stored.name_es,
-          data_type: String(data.get("data_type") || "alphanumeric"),
-        },
+      await createMutation.mutateAsync({
+        code: String(data.get("code")),
+        name: stored.name,
+        name_es: stored.name_es,
+        data_type: String(data.get("data_type") || "alphanumeric"),
       });
       form.reset();
-      setCreateLocaleRows([]);
-      setFeedback({ tone: "ok", text: a.identifierTypeCreated });
-      await reload();
-    } catch (err) {
-      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_SUPPLIER_IDENTIFIER_TYPE") {
-        setFeedback({ tone: "exists", text: a.identifierTypeExists });
-        return;
-      }
-      setError(formatApiError(err));
+    } catch {
+      // Handled in createMutation.onError
     }
   }
 
   async function setActive(type: IdentifierType, isActive: boolean) {
-    setError(null);
+    setMutationError(null);
     setFeedback(null);
-    try {
-      await apiFetch(`admin/supplier-identifier-types/${type.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: { is_active: isActive },
-      });
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    await patchMutation
+      .mutateAsync({ id: type.id, body: { is_active: isActive } })
+      .catch(() => undefined);
   }
 
   function startEdit(type: IdentifierType) {
@@ -141,7 +182,7 @@ export default function AdminIdentifierTypesPage() {
     setEditName(split.primary);
     setEditLocaleRows(split.rows);
     setFeedback(null);
-    setError(null);
+    setMutationError(null);
   }
 
   function cancelEdit() {
@@ -153,20 +194,18 @@ export default function AdminIdentifierTypesPage() {
   async function saveLabels(type: IdentifierType) {
     const name = editName.trim();
     if (!name) return;
-    setError(null);
+    setMutationError(null);
     setFeedback(null);
     try {
-      await apiFetch(`admin/supplier-identifier-types/${type.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
+      await patchMutation.mutateAsync({
+        id: type.id,
         body: joinLocaleNames(name, editLocaleRows, tenantDefaultLocale),
       });
       setEditingId(null);
       setEditLocaleRows([]);
       setFeedback({ tone: "ok", text: a.identifierTypeUpdated });
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
+    } catch {
+      // Handled in patchMutation.onError
     }
   }
 

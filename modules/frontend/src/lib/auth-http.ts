@@ -1,11 +1,14 @@
+import { isTrustedSameOrigin } from "@papita/next-bff";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { clearTenantChoiceCookie } from "@/lib/oauth-server";
 import { isLoopbackOrigin, originsMatch } from "@/lib/origin-match";
 import { SESSION_COOKIE, sessionCookieSecure } from "@/lib/session";
+import { SESSION_END_CODES } from "@/lib/session-end-codes";
 
 export { originsMatch } from "@/lib/origin-match";
+export { SESSION_END_CODES };
 
 /** Max field sizes for login JSON (DoS / parser abuse). */
 export const LOGIN_FIELD_LIMITS = {
@@ -14,14 +17,6 @@ export const LOGIN_FIELD_LIMITS = {
   password: 1024,
   bodyBytes: 8_192,
 } as const;
-
-/** Dead sessions. Callers must clear the browser cookie so /login can render. */
-export const SESSION_END_CODES = new Set([
-  "TOKEN_EXPIRED",
-  "SESSION_IDLE_TIMEOUT",
-  "MEMBERSHIP_INACTIVE",
-  "INVALID_TOKEN",
-]);
 
 const MIN_SESSION_SECONDS = 60;
 const MAX_SESSION_SECONDS = 60 * 60 * 24 * 7; // 7d
@@ -53,26 +48,21 @@ export function isTrustedSameOriginRequest(request: Request): boolean {
   // Compare to the public app origin — behind Envoy/CloudFront, request.url is the
   // internal pod URL and would falsely reject browser Origin/Referer checks.
   const expectedOrigin = publicRequestOrigin(request);
-  const origin = request.headers.get("origin");
-  if (origin) {
-    try {
-      return originsMatch(new URL(origin).origin, expectedOrigin);
-    } catch {
-      return false;
+  const trustedOrigins: string[] = [];
+  try {
+    const expected = new URL(expectedOrigin);
+    if (expected.protocol === "https:" || isLoopbackOrigin(expected.origin)) {
+      trustedOrigins.push(expected.origin);
+      if (isLoopbackOrigin(expected.origin)) {
+        const port = expected.port ? `:${expected.port}` : "";
+        trustedOrigins.push(`http://localhost${port}`, `http://127.0.0.1${port}`);
+      }
     }
+  } catch {
+    // ignore invalid expected origin
   }
 
-  const referer = request.headers.get("referer");
-  if (referer) {
-    try {
-      return originsMatch(new URL(referer).origin, expectedOrigin);
-    } catch {
-      return false;
-    }
-  }
-
-  // No Origin / Referer / Sec-Fetch-Site → untrusted (blocks bare curl CSRF probes).
-  return false;
+  return isTrustedSameOrigin(request, { trustedOrigins });
 }
 
 export function clampSessionMaxAge(expiresIn: unknown): number {

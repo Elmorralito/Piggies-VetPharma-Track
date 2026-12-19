@@ -30,6 +30,9 @@ Read the matching file before editing code in that area:
 - `.cursor/rules/papita/components/cli.mdc`
 - `.cursor/rules/papita/components/release.mdc`
 - `.cursor/rules/papita/components/ci.mdc`
+- `.cursor/rules/papita/components/web-core.mdc`
+- `.cursor/rules/papita/components/next-bff.mdc`
+- `.cursor/rules/papita/components/ui.mdc`
 - `.cursor/rules/papita/components/design.mdc`
 
 Component guides: `.cursor/skills/papita-framework/SKILL.md`.
