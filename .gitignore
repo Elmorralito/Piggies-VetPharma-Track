@@ -249,7 +249,7 @@ modules/frontend/playwright-report/
 .worktrees/
 
 # Dev env lock files
-# package-lock.json is tracked: Frontend Quality runs `npm ci`.
+# pnpm-lock.yaml is tracked: Frontend Quality runs `pnpm install --frozen-lockfile`.
 # poetry.lock is tracked: setup-poetry / Unittests / QC resolve from the lock so
 # open ranges (e.g. hatchet-sdk>=1.46) cannot float to breaking majors in CI.
 node_modules/

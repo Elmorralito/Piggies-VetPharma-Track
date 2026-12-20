@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 
 import { apiOrigin, readSessionToken } from "@/lib/session";
 
+const NONCE_RE = /^[A-Za-z0-9+/_-]{16,}={0,2}$/;
+
 /**
  * Same-origin Swagger UI (CDN blocked on preprod NP egress).
  * FastAPI /docs HTML points at jsDelivr and expects SwaggerUIStandalonePreset on
- * the bundle; we serve a local shell with bundle + standalone-preset instead.
+ * the bundle; we serve a local shell with bundle + standalone-preset + external init.
  */
-function swaggerHtml(): string {
+function swaggerHtml(nonce: string | null): string {
+  const nonceAttr = nonce ? ` nonce="${nonce}"` : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -18,29 +21,15 @@ function swaggerHtml(): string {
 </head>
 <body>
   <div id="swagger-ui"></div>
-  <script src="/swagger-ui/swagger-ui-bundle.js"></script>
-  <script src="/swagger-ui/swagger-ui-standalone-preset.js"></script>
-  <script>
-    window.ui = SwaggerUIBundle({
-      url: "/openapi.json",
-      dom_id: "#swagger-ui",
-      deepLinking: true,
-      showExtensions: true,
-      showCommonExtensions: true,
-      presets: [
-        SwaggerUIBundle.presets.apis,
-        SwaggerUIStandalonePreset
-      ],
-      layout: "StandaloneLayout",
-      oauth2RedirectUrl: window.location.origin + "/docs/oauth2-redirect"
-    });
-  </script>
+  <script${nonceAttr} src="/swagger-ui/swagger-ui-bundle.js"></script>
+  <script${nonceAttr} src="/swagger-ui/swagger-ui-standalone-preset.js"></script>
+  <script${nonceAttr} src="/swagger-ui/swagger-init.js"></script>
 </body>
 </html>`;
 }
 
 /** Session-gated OpenAPI docs UI (spec still proxied from FastAPI). */
-export async function GET() {
+export async function GET(request: Request) {
   const token = await readSessionToken();
   if (!token) {
     return NextResponse.json(
@@ -68,7 +57,10 @@ export async function GET() {
     );
   }
 
-  return new NextResponse(swaggerHtml(), {
+  const rawNonce = request.headers.get("x-nonce");
+  const nonce = rawNonce && NONCE_RE.test(rawNonce) ? rawNonce : null;
+
+  return new NextResponse(swaggerHtml(nonce), {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",

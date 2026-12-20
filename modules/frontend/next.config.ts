@@ -1,35 +1,16 @@
+import { securityHeaders as papitaSecurityHeaders } from "@papita/next-bff";
 import type { NextConfig } from "next";
 
-// Dev-only allowance so impeccable live mode can load.
-const __impeccableLiveDev =
-  process.env.NODE_ENV === "development" ? " http://localhost:8400" : "";
+const extraConnectSrc =
+  process.env.NODE_ENV === "development" ? ["http://localhost:8400"] : [];
 
-const securityHeaders = [
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "X-Frame-Options", value: "DENY" },
-  {
-    key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=()",
-  },
-  {
-    key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      `script-src 'self' 'unsafe-inline' 'unsafe-eval'${__impeccableLiveDev}`,
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' https://fonts.gstatic.com data:",
-      "img-src 'self' data:",
-      `connect-src 'self'${__impeccableLiveDev}`,
-      // Receipt intake previews the stored PDF from an in-memory blob URL.
-      "frame-src 'self' blob:",
-      "object-src 'none'",
-      "frame-ancestors 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-    ].join("; "),
-  },
-];
+const securityHeaders = papitaSecurityHeaders({
+  hsts:
+    process.env.NODE_ENV === "production" &&
+    process.env.SESSION_COOKIE_SECURE === "true",
+  baselineCsp: true,
+  extraConnectSrc,
+});
 
 // Unhashed static assets under public/ default to Cache-Control: max-age=0, must-revalidate
 // in Next.js, which defeats CloudFront edge caching. Cache 1d in browsers, 7d at CDN edge,

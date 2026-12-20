@@ -1,8 +1,11 @@
 "use client";
 
 
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Select } from "@/components/Select";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -16,7 +19,7 @@ import {
   type TableColumnDef,
 } from "@/components/table-prefs";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { grantRoleCodes, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
 import {
   groupPermissionsBySection,
@@ -49,17 +52,84 @@ const FALLBACK_ROLES: RoleDefinition[] = [
 export default function GrantsPage() {
   const { sites, auth } = useSelectedBin();
   const t = useMessages();
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [roles, setRoles] = useState<RoleDefinition[]>([]);
-  const [catalog, setCatalog] = useState<PermissionItem[]>([]);
-  const [listBusy, setListBusy] = useState(false);
 
   const codes = grantRoleCodes(auth);
   const isAdmin = hasTenantAdmin(auth);
   const canManage = isAdmin || codes.has("inventory_manager");
   // Tenant admins assign from /admin/users; inventory managers keep assign here.
   const showAssignForm = canManage && !isAdmin;
+
+  const rolesQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource("authorization-roles")
+        .lists(),
+    [auth.tenant_id, auth.user_id],
+  );
+
+  const rolesQuery = useQuery({
+    queryKey: rolesQueryKey,
+    enabled: canManage,
+    queryFn: async () => {
+      const [roleRows, permissionRows] = await Promise.all([
+        apiFetch<RoleDefinition[]>("authorization/roles"),
+        apiFetch<PermissionItem[]>("authorization/permissions"),
+      ]);
+      return { roles: roleRows, catalog: permissionRows };
+    },
+  });
+
+  const roles = useMemo(() => rolesQuery.data?.roles ?? [], [rolesQuery.data]);
+  const catalog = useMemo(() => rolesQuery.data?.catalog ?? [], [rolesQuery.data]);
+  const listBusy = rolesQuery.isFetching;
+  const error = mutationError ?? (rolesQuery.error ? formatApiError(rolesQuery.error) : null);
+
+  const createRoleMutation = useMutation({
+    mutationFn: idempotentMutation(
+      async (body: { code: string; name: string; permissions: string[] }, idempotencyKey: string) => {
+        await apiFetch("authorization/roles", {
+          method: "POST",
+          idempotencyKey,
+          body,
+        });
+      },
+    ),
+    onSuccess: async () => {
+      setMessage(t.admin.customRoleCreated);
+      setMutationError(null);
+      await queryClient.invalidateQueries({ queryKey: rolesQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+      setMessage(null);
+    },
+  });
+
+  const assignMutation = useMutation({
+    mutationFn: idempotentMutation(
+      async (body: { user_id: string; role_code: string; site_id: string }, idempotencyKey: string) => {
+        await apiFetch("authorization/site-role-grants", {
+          method: "POST",
+          idempotencyKey,
+          body,
+        });
+      },
+    ),
+    onSuccess: () => {
+      setMessage(t.admin.assignSuccess);
+      setMutationError(null);
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+      setMessage(null);
+    },
+  });
 
   const columns = useMemo<TableColumnDef[]>(
     () => [
@@ -95,25 +165,9 @@ export default function GrantsPage() {
   const paging = usePagedList(sorted, prefs.pageSize);
 
   const loadRoles = useCallback(async () => {
-    setListBusy(true);
-    try {
-      const [roleRows, permissionRows] = await Promise.all([
-        apiFetch<RoleDefinition[]>("authorization/roles"),
-        apiFetch<PermissionItem[]>("authorization/permissions"),
-      ]);
-      setRoles(roleRows);
-      setCatalog(permissionRows);
-      setError(null);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setListBusy(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadRoles();
-  }, [loadRoles]);
+    setMutationError(null);
+    await rolesQuery.refetch();
+  }, [rolesQuery]);
 
   async function createRole(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,22 +175,14 @@ export default function GrantsPage() {
     const data = new FormData(form);
     const permissions = catalog.map((item) => item.code).filter((code) => data.get(`perm-${code}`) === "on");
     try {
-      await apiFetch("authorization/roles", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          code: String(data.get("code")),
-          name: String(data.get("name")),
-          permissions,
-        },
+      await createRoleMutation.mutateAsync({
+        code: String(data.get("code")),
+        name: String(data.get("name")),
+        permissions,
       });
-      setMessage(t.admin.customRoleCreated);
-      setError(null);
       form.reset();
-      await loadRoles();
-    } catch (err) {
-      setError(formatApiError(err));
-      setMessage(null);
+    } catch {
+      // Handled in createRoleMutation.onError
     }
   }
 
@@ -145,21 +191,14 @@ export default function GrantsPage() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     try {
-      await apiFetch("authorization/site-role-grants", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          user_id: String(form.get("user_id")),
-          role_code: String(form.get("role_code")),
-          site_id: String(form.get("site_id")),
-        },
+      await assignMutation.mutateAsync({
+        user_id: String(form.get("user_id")),
+        role_code: String(form.get("role_code")),
+        site_id: String(form.get("site_id")),
       });
-      setMessage(t.admin.assignSuccess);
-      setError(null);
       formEl.reset();
-    } catch (err) {
-      setError(formatApiError(err));
-      setMessage(null);
+    } catch {
+      // Handled in assignMutation.onError
     }
   }
 

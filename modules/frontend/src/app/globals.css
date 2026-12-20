@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "@papita/web-core/tokens.css";
+@import "@papita/ui/ui.css";
 
 /*
   VetPharma workbench — farm-ops palette.
@@ -43,6 +45,36 @@
   --radius-lg: 8px;
   --shadow-soft: 0 1px 0 rgba(18, 28, 24, 0.04), 0 8px 24px -12px rgba(18, 28, 24, 0.18);
   --shadow-lift: 0 1px 0 rgba(18, 28, 24, 0.05), 0 12px 28px -10px rgba(18, 28, 24, 0.22);
+
+  /* Map DESIGN.md palette onto @papita/web-core + @papita/ui token roles. */
+  color-scheme: light;
+  --papita-ground: var(--ground);
+  --papita-surface: var(--surface-raised);
+  --papita-surface-sunken: var(--surface-sunken);
+  --papita-ink: var(--ink);
+  --papita-ink-muted: var(--ink-muted);
+  --papita-accent: var(--teal);
+  --papita-accent-ink: var(--control-fg);
+  --papita-ok: var(--ok);
+  --papita-ok-soft: var(--ok-soft);
+  --papita-warn: var(--warn);
+  --papita-warn-soft: var(--warn-soft);
+  --papita-block: var(--block);
+  --papita-block-ink: var(--control-fg);
+  --papita-block-soft: var(--block-soft);
+  --papita-info: var(--teal-deep);
+  --papita-info-soft: var(--teal-soft);
+  --papita-line: var(--line);
+  --papita-line-strong: var(--line-strong);
+  --papita-focus: var(--focus);
+  --papita-radius-sm: var(--radius-sm);
+  --papita-radius: var(--radius);
+  --papita-radius-lg: var(--radius-lg);
+  --papita-shadow-sm: var(--shadow-soft);
+  --papita-shadow: var(--shadow-soft);
+  --papita-shadow-lg: var(--shadow-lift);
+  --papita-font-sans: var(--font-ui), "Segoe UI", sans-serif;
+  --papita-font-mono: var(--font-code), ui-monospace, monospace;
 }
 
 @theme inline {

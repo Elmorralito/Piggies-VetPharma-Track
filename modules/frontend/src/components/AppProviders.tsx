@@ -1,5 +1,7 @@
 "use client";
 
+import { createAppQueryClient } from "@papita/web-data";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -7,7 +9,13 @@ import { WorkbenchShell } from "@/components/WorkbenchShell";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { resolveLocale } from "@/i18n/locales";
 import { hasTenantAdmin } from "@/lib/acl";
-import { apiFetch, formatApiError, setApiGetCacheScope, setViewerIsTenantAdmin } from "@/lib/api";
+import {
+  apiFetch,
+  formatApiError,
+  onApiGetCacheClear,
+  setApiGetCacheScope,
+  setViewerIsTenantAdmin,
+} from "@/lib/api";
 import "@/lib/referenceData";
 import type { AuthContext, LocationTree, SiteNode, TenantSettings } from "@/lib/types";
 
@@ -276,6 +284,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     setAuth(authBody);
   }
 
+  const [queryClient] = useState(() => createAppQueryClient());
+
+  useEffect(() => {
+    return onApiGetCacheClear(() => {
+      queryClient.clear();
+    });
+  }, [queryClient]);
+
   if (error) {
     return (
       <div className="p-8">
@@ -293,28 +309,30 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <WorkbenchShell
-      auth={auth}
-      sites={sites}
-      settings={settings}
-      selectedBinId={selectedBinId}
-      onSelectBin={onSelectBin}
-      refreshSites={refreshSites}
-    >
-      <SelectedBinContext.Provider
-        value={{
-          selectedBinId,
-          sites,
-          auth,
-          settings,
-          selectBin: onSelectBin,
-          refreshSettings,
-          refreshSites,
-          refreshAuth,
-        }}
+    <QueryClientProvider client={queryClient}>
+      <WorkbenchShell
+        auth={auth}
+        sites={sites}
+        settings={settings}
+        selectedBinId={selectedBinId}
+        onSelectBin={onSelectBin}
+        refreshSites={refreshSites}
       >
-        {children}
-      </SelectedBinContext.Provider>
-    </WorkbenchShell>
+        <SelectedBinContext.Provider
+          value={{
+            selectedBinId,
+            sites,
+            auth,
+            settings,
+            selectBin: onSelectBin,
+            refreshSettings,
+            refreshSites,
+            refreshAuth,
+          }}
+        >
+          {children}
+        </SelectedBinContext.Provider>
+      </WorkbenchShell>
+    </QueryClientProvider>
   );
 }

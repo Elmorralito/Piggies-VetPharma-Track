@@ -1,8 +1,7 @@
 "use client";
 
+import { FocusAlert as PapitaFocusAlert, StatusNotice as PapitaStatusNotice } from "@papita/ui";
 import type { ReactNode } from "react";
-
-import { useFocusAlert } from "@/lib/useFocusAlert";
 
 type Props = {
   children: ReactNode;
@@ -14,20 +13,20 @@ type Props = {
 };
 
 /**
- * Platform warn/error banner shell: scrolls into view and takes focus on appear.
+ * Platform warn/error banner shell backed by `@papita/ui`'s `FocusAlert` / `StatusNotice`.
  * Prefer ErrorPanel / StatusNotice for new work; use this for one-off callouts.
  */
 export function FocusAlert({ children, className, focusKey, assertive = true }: Props) {
-  const ref = useFocusAlert(true, focusKey);
+  if (!assertive) {
+    return (
+      <PapitaStatusNotice tone="info" className={className}>
+        {children}
+      </PapitaStatusNotice>
+    );
+  }
   return (
-    <div
-      ref={ref}
-      tabIndex={-1}
-      role={assertive ? "alert" : "status"}
-      aria-live={assertive ? "assertive" : "polite"}
-      className={`outline-none focus-visible:ring-2 focus-visible:ring-warn/45 focus-visible:ring-offset-2 ${className ?? ""}`}
-    >
+    <PapitaFocusAlert tone="warn" focusKey={focusKey} className={className}>
       {children}
-    </div>
+    </PapitaFocusAlert>
   );
 }

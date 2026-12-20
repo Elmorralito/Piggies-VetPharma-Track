@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "papita_version": "0.0.0+unknown",
+  "papita_version": "0.1.1",
   "harnesses": [
     "cursor",
     "claude",
@@ -23,6 +23,9 @@
     "cli",
     "release",
     "ci",
+    "web-core",
+    "next-bff",
+    "ui",
     "design"
   ],
   "files": [
@@ -36,7 +39,7 @@
     },
     {
       "path": ".cursor/CLAUDE.md",
-      "sha256": "4e128f520a16af3286b135a8dd9853981039dcecea89f58024d9922faf9ad2b6"
+      "sha256": "1de613598bb2bec10f5f39a8eda8856d6a9e75d90fa31db08f042bd55c3d21da"
     },
     {
       "path": ".cursor/agents/papita-guardrail-check.md",
@@ -75,6 +78,10 @@
       "sha256": "314b90f0122ea336c1b476494243df7c5fc926f65497bd9fbd3375f8a070bd6a"
     },
     {
+      "path": ".cursor/rules/papita/components/next-bff.mdc",
+      "sha256": "f1b96ce7d25d18169d36b78241292e26c6bcd0ff3b81d19a3d2726a09efb6048"
+    },
+    {
       "path": ".cursor/rules/papita/components/redis.mdc",
       "sha256": "3e704166bfecf87acdf2186bdd4609efc33b05c7b481ac9d80b0e5691c9decd4"
     },
@@ -85,6 +92,14 @@
     {
       "path": ".cursor/rules/papita/components/testing.mdc",
       "sha256": "fac4d896cc1dcc082136b3b5d6d0fbc22df331b4e870a1539b7cb5ae9069b727"
+    },
+    {
+      "path": ".cursor/rules/papita/components/ui.mdc",
+      "sha256": "1e20107b39dec1cbd93206a4719f773a2c0a1c9c0cbd4fa5946f44a5ddfeec45"
+    },
+    {
+      "path": ".cursor/rules/papita/components/web-core.mdc",
+      "sha256": "125a6c3a78ec6f2086e516e5b908d79bb12a46dcac8d4616b917b200c209b0ab"
     },
     {
       "path": ".cursor/rules/papita/components/web.mdc",
@@ -140,7 +155,7 @@
     },
     {
       "path": ".cursor/skills/papita-framework/SKILL.md",
-      "sha256": "0276a97b21c0d3352155180dbe08f7dadbfc7cd4e4faf7540fd3411ee6e090d4"
+      "sha256": "6539bcc27dc613028790bde3ee824427098a575878f578d3650a36f9014f3afb"
     },
     {
       "path": ".cursor/skills/papita-framework/references/auth.md",
@@ -167,6 +182,10 @@
       "sha256": "63582283779cf1d530334535b79095880fb0ab18629f09773ca3264fbed09ebe"
     },
     {
+      "path": ".cursor/skills/papita-framework/references/next-bff.md",
+      "sha256": "f6060e48648848ec8deeb3231904c2ecd3be863ede7341d1915e09677e889c4e"
+    },
+    {
       "path": ".cursor/skills/papita-framework/references/redis.md",
       "sha256": "b5e0585e0b5b057dedd14b2f004f7dc703fca252467bc34dd7e50f089004d923"
     },
@@ -177,6 +196,14 @@
     {
       "path": ".cursor/skills/papita-framework/references/testing.md",
       "sha256": "93a67acbdf5e80864a886d12e818311204963fd7977072464f84b1d30d7e2722"
+    },
+    {
+      "path": ".cursor/skills/papita-framework/references/ui.md",
+      "sha256": "fbaf137dcd775f30a4fe431dd268ebb02d2a46a07669e02e3bb8e68aed31b61b"
+    },
+    {
+      "path": ".cursor/skills/papita-framework/references/web-core.md",
+      "sha256": "0296177e18420788896a878e0d9eec1dc974abb52bcdb76acaf1ac529e921d3e"
     },
     {
       "path": ".cursor/skills/papita-framework/references/web.md",

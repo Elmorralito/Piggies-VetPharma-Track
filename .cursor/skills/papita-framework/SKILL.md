@@ -43,6 +43,9 @@ humans approve anything destructive, irreversible or shared.
 | `papita CLI` | doctor secrets/project, hub-snippets, gitops pin/check-commit, versions, release, agents | [references/cli.md](references/cli.md) |
 | `Versioning and releases` | One SemVer line, Conventional Commits, papita release, the release workflow | [references/release.md](references/release.md) |
 | `CI workflows` | Workflow hygiene: SHA pins, least privilege, no untrusted expressions, scanners | [references/ci.md](references/ci.md) |
+| `@papita/web-core` | API client, typed errors, idempotency keys, query keys, i18n, safe CSV, tokens | [references/web-core.md](references/web-core.md) |
+| `@papita/next-bff` | Hardened BFF proxy, session cookies, CSRF, safe redirects, sealed cookies, CSP | [references/next-bff.md](references/next-bff.md) |
+| `@papita/ui` | Accessible token-driven React primitives | [references/ui.md](references/ui.md) |
 | `Design and UX (Impeccable-aligned)` | Impeccable standard pack aligned to framework tokens, primitives, CSP and UX heuristics | [references/design.md](references/design.md) |
 
 ## Picking the right building block
