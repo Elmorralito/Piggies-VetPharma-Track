@@ -5,7 +5,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
-from hatchet_sdk import NonRetryableException
+from papita.jobs import InvalidJobInputError
 
 from piggies_vetpharma_track.application.ports.orchestrator import NoOpReceiptExtractionDispatcher
 from piggies_vetpharma_track.infrastructure.orchestrator.receipt_extract import (
@@ -61,7 +61,7 @@ def test_hatchet_dispatcher_passes_json_dict_payload() -> None:
 def test_parse_receipt_extract_input_accepts_model_and_dict() -> None:
     tenant_id = uuid4()
     receipt_import_id = uuid4()
-    model = ReceiptExtractInput(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
+    model = ReceiptExtractInput(tenant_id=str(tenant_id), receipt_import_id=str(receipt_import_id))
     assert parse_receipt_extract_input(model) is model
     assert (
         parse_receipt_extract_input({"tenant_id": str(tenant_id), "receipt_import_id": str(receipt_import_id)}) == model
@@ -69,12 +69,12 @@ def test_parse_receipt_extract_input_accepts_model_and_dict() -> None:
 
 
 def test_parse_receipt_extract_input_empty_is_non_retryable() -> None:
-    with pytest.raises(NonRetryableException, match="tenant_id"):
+    with pytest.raises(InvalidJobInputError, match="tenant_id"):
         parse_receipt_extract_input({})
-    with pytest.raises(NonRetryableException, match="tenant_id"):
+    with pytest.raises(InvalidJobInputError, match="tenant_id"):
         parse_receipt_extract_input(None)
 
 
 def test_parse_receipt_extract_input_bad_uuid_is_non_retryable() -> None:
-    with pytest.raises(NonRetryableException, match="UUID"):
+    with pytest.raises(InvalidJobInputError, match="UUID"):
         parse_receipt_extract_input({"tenant_id": "not-a-uuid", "receipt_import_id": str(uuid4())})

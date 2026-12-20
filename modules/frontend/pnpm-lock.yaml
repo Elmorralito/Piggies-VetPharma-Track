@@ -9,17 +9,17 @@ importers:
   .:
     dependencies:
       '@papita/next-bff':
-        specifier: github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/next-bff
-        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/next-bff(next@16.4.5(@playwright/test@1.66.1)(@types/node@20.19.43)(react-dom@19.1.0(react@19.1.0))(react@19.1.0))
+        specifier: github:Elmorralito/papita-project-framework#v0.2.0&path:/packages/ts/next-bff
+        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/next-bff(next@16.4.5(@playwright/test@1.66.1)(@types/node@20.19.43)(react-dom@19.1.0(react@19.1.0))(react@19.1.0))
       '@papita/ui':
-        specifier: github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/ui
-        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/ui(@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-core)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
+        specifier: github:Elmorralito/papita-project-framework#v0.2.0&path:/packages/ts/ui
+        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/ui(@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-core)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
       '@papita/web-core':
-        specifier: github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/web-core
-        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-core
+        specifier: github:Elmorralito/papita-project-framework#v0.2.0&path:/packages/ts/web-core
+        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-core
       '@papita/web-data':
-        specifier: github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/web-data
-        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-data(@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-core)(@tanstack/react-query@5.108.8(@types/react@19.3.4)(react@19.1.0))
+        specifier: github:Elmorralito/papita-project-framework#v0.2.0&path:/packages/ts/web-data
+        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-data(@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-core)(@tanstack/react-query@5.108.8(@types/react@19.3.4)(react@19.1.0))
       '@tanstack/react-query':
         specifier: ^5.90.0
         version: 5.108.8(@types/react@19.3.4)(react@19.1.0)
@@ -37,8 +37,8 @@ importers:
         specifier: ^3
         version: 3.3.7
       '@papita/openapi-typegen':
-        specifier: github:Elmorralito/papita-project-framework#v0.1.1&path:/packages/ts/openapi-typegen
-        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/openapi-typegen
+        specifier: github:Elmorralito/papita-project-framework#v0.2.0&path:/packages/ts/openapi-typegen
+        version: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/openapi-typegen
       '@playwright/test':
         specifier: ^1.55.0
         version: 1.66.1
@@ -377,9 +377,9 @@ packages:
     resolution: {integrity: sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==}
     engines: {node: '>=12.4.0'}
 
-  '@papita/next-bff@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/next-bff':
-    resolution: {path: /packages/ts/next-bff, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f}
-    version: 0.1.1
+  '@papita/next-bff@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/next-bff':
+    resolution: {path: /packages/ts/next-bff, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f}
+    version: 0.2.0
     engines: {node: '>=22.12'}
     peerDependencies:
       next: '>=16'
@@ -387,32 +387,32 @@ packages:
       next:
         optional: true
 
-  '@papita/openapi-typegen@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/openapi-typegen':
-    resolution: {path: /packages/ts/openapi-typegen, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f}
-    version: 0.1.1
+  '@papita/openapi-typegen@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/openapi-typegen':
+    resolution: {path: /packages/ts/openapi-typegen, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f}
+    version: 0.2.0
     engines: {node: '>=22.12'}
     hasBin: true
 
-  '@papita/ui@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/ui':
-    resolution: {path: /packages/ts/ui, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f}
-    version: 0.1.1
+  '@papita/ui@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/ui':
+    resolution: {path: /packages/ts/ui, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f}
+    version: 0.2.0
     engines: {node: '>=22.12'}
     peerDependencies:
-      '@papita/web-core': ^0.1.1
+      '@papita/web-core': ^0.2.0
       react: '>=19'
       react-dom: '>=19'
 
-  '@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-core':
-    resolution: {path: /packages/ts/web-core, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f}
-    version: 0.1.1
+  '@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-core':
+    resolution: {path: /packages/ts/web-core, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f}
+    version: 0.2.0
     engines: {node: '>=22.12'}
 
-  '@papita/web-data@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-data':
-    resolution: {path: /packages/ts/web-data, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f}
-    version: 0.1.1
+  '@papita/web-data@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-data':
+    resolution: {path: /packages/ts/web-data, tarball: https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f}
+    version: 0.2.0
     engines: {node: '>=22.12'}
     peerDependencies:
-      '@papita/web-core': ^0.1.1
+      '@papita/web-core': ^0.2.0
       '@tanstack/react-query': '>=5'
 
   '@playwright/test@1.66.1':
@@ -2247,26 +2247,26 @@ snapshots:
 
   '@nolyfill/is-core-module@1.0.39': {}
 
-  '@papita/next-bff@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/next-bff(next@16.4.5(@playwright/test@1.66.1)(@types/node@20.19.43)(react-dom@19.1.0(react@19.1.0))(react@19.1.0))':
+  '@papita/next-bff@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/next-bff(next@16.4.5(@playwright/test@1.66.1)(@types/node@20.19.43)(react-dom@19.1.0(react@19.1.0))(react@19.1.0))':
     optionalDependencies:
       next: 16.4.5(@playwright/test@1.66.1)(@types/node@20.19.43)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
 
-  '@papita/openapi-typegen@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/openapi-typegen':
+  '@papita/openapi-typegen@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/openapi-typegen':
     dependencies:
       openapi-typescript: 7.13.0(typescript@5.9.3)
       typescript: 5.9.3
 
-  '@papita/ui@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/ui(@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-core)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)':
+  '@papita/ui@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/ui(@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-core)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)':
     dependencies:
-      '@papita/web-core': https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-core
+      '@papita/web-core': https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-core
       react: 19.1.0
       react-dom: 19.1.0(react@19.1.0)
 
-  '@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-core': {}
+  '@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-core': {}
 
-  '@papita/web-data@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-data(@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-core)(@tanstack/react-query@5.108.8(@types/react@19.3.4)(react@19.1.0))':
+  '@papita/web-data@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-data(@papita/web-core@https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-core)(@tanstack/react-query@5.108.8(@types/react@19.3.4)(react@19.1.0))':
     dependencies:
-      '@papita/web-core': https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/804aae0f19703b18a2aacb4f48447eca47fd884ea28804cd537ea01513712a4f#path:/packages/ts/web-core
+      '@papita/web-core': https://codeload.github.com/Elmorralito/papita-project-framework/tar.gz/846f3e2bec6af0c77bd2a17629a32b1d3206a594662f755845be5265ce29672f#path:/packages/ts/web-core
       '@tanstack/react-query': 5.108.8(@types/react@19.3.4)(react@19.1.0)
       zod: 4.6.7
 

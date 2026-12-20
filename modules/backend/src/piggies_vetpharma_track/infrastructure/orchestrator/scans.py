@@ -1,4 +1,4 @@
-"""Hatchet cron tasks for lot/VFD expiry and reorder eval (#173).
+"""Hatchet cron tasks for lot/VFD expiry and reorder eval (#173 / PVT-004).
 
 Replaces the always-on ``scans`` worker loop with scheduled flows. Domain
 entrypoints stay ``run_*_all_tenants`` (one short-lived session per tenant).
@@ -12,10 +12,11 @@ import logging
 from datetime import timedelta
 from typing import Any
 
-from hatchet_sdk import Context, EmptyModel
+from papita.jobs import HatchetAdapter
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.orchestrator.adapter import CronTaskInput
 from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_session_factory,
     build_sync_engine,
@@ -42,19 +43,11 @@ def _outcome_counts(outcomes: list[Any]) -> dict[str, int]:
     return {"tenants": len(outcomes), "failed": failed}
 
 
-def build_scan_tasks(hatchet: Any, *, settings: Settings | None = None) -> list[Any]:
-    """Register lot/VFD/reorder cron tasks on a Hatchet client."""
+def build_scan_tasks(hatchet: HatchetAdapter, *, settings: Settings | None = None) -> list[Any]:
+    """Register lot/VFD/reorder cron tasks through ``HatchetAdapter``."""
     cfg = settings or get_settings()
 
-    @hatchet.task(  # type: ignore[untyped-decorator]
-        name="lot-expiry-scan",
-        on_crons=[cfg.lot_expiry_scan_cron],
-        concurrency=1,
-        execution_timeout=timedelta(minutes=30),
-        schedule_timeout=timedelta(minutes=10),
-        retries=1,
-    )
-    def lot_expiry_scan(payload: EmptyModel, ctx: Context) -> dict[str, int]:
+    def lot_expiry_scan(payload: CronTaskInput, ctx: Any) -> dict[str, int]:
         del payload, ctx
         factory = _session_factory(cfg)
         outcomes = run_lot_expiry_scan_all_tenants(
@@ -65,15 +58,7 @@ def build_scan_tasks(hatchet: Any, *, settings: Settings | None = None) -> list[
         logger.info("orchestrator lot-expiry-scan done %s", result)
         return result
 
-    @hatchet.task(  # type: ignore[untyped-decorator]
-        name="vfd-expiry-scan",
-        on_crons=[cfg.vfd_expiry_scan_cron],
-        concurrency=1,
-        execution_timeout=timedelta(minutes=30),
-        schedule_timeout=timedelta(minutes=10),
-        retries=1,
-    )
-    def vfd_expiry_scan(payload: EmptyModel, ctx: Context) -> dict[str, int]:
+    def vfd_expiry_scan(payload: CronTaskInput, ctx: Any) -> dict[str, int]:
         del payload, ctx
         factory = _session_factory(cfg)
         outcomes = run_vfd_expiry_scan_all_tenants(
@@ -84,15 +69,7 @@ def build_scan_tasks(hatchet: Any, *, settings: Settings | None = None) -> list[
         logger.info("orchestrator vfd-expiry-scan done %s", result)
         return result
 
-    @hatchet.task(  # type: ignore[untyped-decorator]
-        name="reorder-policy-eval",
-        on_crons=[cfg.reorder_policy_eval_cron],
-        concurrency=1,
-        execution_timeout=timedelta(minutes=45),
-        schedule_timeout=timedelta(minutes=15),
-        retries=1,
-    )
-    def reorder_policy_eval(payload: EmptyModel, ctx: Context) -> dict[str, int]:
+    def reorder_policy_eval(payload: CronTaskInput, ctx: Any) -> dict[str, int]:
         del payload, ctx
         factory = _session_factory(cfg)
         outcomes = run_reorder_policy_eval_all_tenants(
@@ -103,4 +80,35 @@ def build_scan_tasks(hatchet: Any, *, settings: Settings | None = None) -> list[
         logger.info("orchestrator reorder-policy-eval done %s", result)
         return result
 
-    return [lot_expiry_scan, vfd_expiry_scan, reorder_policy_eval]
+    return [
+        hatchet.task(
+            lot_expiry_scan,
+            name="lot-expiry-scan",
+            input_model=CronTaskInput,
+            on_crons=[cfg.lot_expiry_scan_cron],
+            concurrency=1,
+            execution_timeout=timedelta(minutes=30),
+            schedule_timeout=timedelta(minutes=10),
+            retries=1,
+        ),
+        hatchet.task(
+            vfd_expiry_scan,
+            name="vfd-expiry-scan",
+            input_model=CronTaskInput,
+            on_crons=[cfg.vfd_expiry_scan_cron],
+            concurrency=1,
+            execution_timeout=timedelta(minutes=30),
+            schedule_timeout=timedelta(minutes=10),
+            retries=1,
+        ),
+        hatchet.task(
+            reorder_policy_eval,
+            name="reorder-policy-eval",
+            input_model=CronTaskInput,
+            on_crons=[cfg.reorder_policy_eval_cron],
+            concurrency=1,
+            execution_timeout=timedelta(minutes=45),
+            schedule_timeout=timedelta(minutes=15),
+            retries=1,
+        ),
+    ]

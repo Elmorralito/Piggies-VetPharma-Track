@@ -8,9 +8,10 @@ requires-python = ">=3.14,<3.15"
 authors = [{ name = "Elmorralito" }]
 keywords = ["veterinary", "inventory", "fastapi", "fefo", "vfd"]
 dependencies = [
-    # Framework pin: tag v0.1.1 (D1). Extras: fastapi (web), sqlalchemy (papita.data.tenancy),
-    # auth (papita.auth.passwords Argon2 hasher), redis (papita.redis.rate_limit).
-    "papita-platform[fastapi,sqlalchemy,auth,redis] @ git+https://github.com/Elmorralito/papita-project-framework.git@v0.1.1#subdirectory=packages/python/papita-platform",
+    # Framework pin: tag v0.2.0 (D1). Extras: fastapi (web), sqlalchemy (papita.data.tenancy),
+    # auth (papita.auth.passwords Argon2 hasher), redis (papita.redis.rate_limit),
+    # hatchet (papita.jobs HatchetAdapter, hatchet-sdk>=2,<3).
+    "papita-platform[fastapi,sqlalchemy,auth,redis,hatchet] @ git+https://github.com/Elmorralito/papita-project-framework.git@v0.2.0#subdirectory=packages/python/papita-platform",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.34",
     "pydantic>=2.10",
@@ -26,7 +27,6 @@ dependencies = [
     "redis>=5.2",
     "boto3>=1.35",
     "rapidfuzz>=3.9",
-    "hatchet-sdk>=1.46,<3",
 ]
 
 [project.urls]

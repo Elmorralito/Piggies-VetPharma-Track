@@ -1,4 +1,4 @@
-"""Hatchet high-frequency cron tasks for outbox relay + stock projector (#174).
+"""Hatchet high-frequency cron tasks for outbox relay + stock projector (#174 / PVT-004).
 
 Preserves ``FOR UPDATE SKIP LOCKED`` / advisory-lock semantics from the legacy
 pollers. Cognito Admin sink stays out of the API path. Dual-run with
@@ -11,10 +11,14 @@ import logging
 from datetime import timedelta
 from typing import Any
 
-from hatchet_sdk import ConcurrencyExpression, ConcurrencyLimitStrategy, Context, EmptyModel
+from papita.jobs import HatchetAdapter
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.orchestrator.adapter import (
+    CronTaskInput,
+    singleton_cron_concurrency,
+)
 from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_session_factory,
     build_sync_engine,
@@ -27,15 +31,6 @@ from piggies_vetpharma_track.infrastructure.workers.stock_projector import (
 )
 
 logger = logging.getLogger(__name__)
-
-# Skip a new tick while one is running. CANCEL_IN_PROGRESS + */30 cancelled work
-# still inside the 90s execution window and recreated cancel storms under Lite.
-# GROUP_ROUND_ROBIN previously piled SCHEDULING_TIMED_OUT behind concurrency=1.
-_RELAY_CONCURRENCY = ConcurrencyExpression(
-    expression="'constant'",
-    max_runs=1,
-    limit_strategy=ConcurrencyLimitStrategy.CANCEL_NEWEST,
-)
 
 
 def _session_factory(settings: Settings) -> sessionmaker[Session]:
@@ -60,19 +55,16 @@ def _compose_outbox_sink(settings: Settings, factory: sessionmaker[Session]) -> 
     )
 
 
-def build_outbox_projector_tasks(hatchet: Any, *, settings: Settings | None = None) -> list[Any]:
+def build_outbox_projector_tasks(
+    hatchet: HatchetAdapter,
+    *,
+    settings: Settings | None = None,
+) -> list[Any]:
     """Register outbox + projector cron tasks (6-field; default */60)."""
     cfg = settings or get_settings()
+    relay_concurrency = singleton_cron_concurrency(hatchet)
 
-    @hatchet.task(  # type: ignore[untyped-decorator]
-        name="outbox-relay",
-        on_crons=[cfg.outbox_relay_cron],
-        concurrency=_RELAY_CONCURRENCY,
-        execution_timeout=timedelta(seconds=90),
-        schedule_timeout=timedelta(minutes=2),
-        retries=1,
-    )
-    def outbox_relay(payload: EmptyModel, ctx: Context) -> dict[str, int]:
+    def outbox_relay(payload: CronTaskInput, ctx: Any) -> dict[str, int]:
         del payload, ctx
         factory = _session_factory(cfg)
         sink = _compose_outbox_sink(cfg, factory)
@@ -95,15 +87,7 @@ def build_outbox_projector_tasks(hatchet: Any, *, settings: Settings | None = No
             "failed": failed,
         }
 
-    @hatchet.task(  # type: ignore[untyped-decorator]
-        name="stock-projector",
-        on_crons=[cfg.stock_projector_cron],
-        concurrency=_RELAY_CONCURRENCY,
-        execution_timeout=timedelta(seconds=90),
-        schedule_timeout=timedelta(minutes=2),
-        retries=1,
-    )
-    def stock_projector(payload: EmptyModel, ctx: Context) -> dict[str, int]:
+    def stock_projector(payload: CronTaskInput, ctx: Any) -> dict[str, int]:
         del payload, ctx
         factory = _session_factory(cfg)
         outcomes = run_stock_projector_all_tenants(session_factory=factory)
@@ -116,4 +100,25 @@ def build_outbox_projector_tasks(hatchet: Any, *, settings: Settings | None = No
             )
         return {"tenants": len(outcomes), "processed": processed}
 
-    return [outbox_relay, stock_projector]
+    return [
+        hatchet.task(
+            outbox_relay,
+            name="outbox-relay",
+            input_model=CronTaskInput,
+            on_crons=[cfg.outbox_relay_cron],
+            concurrency=relay_concurrency,
+            execution_timeout=timedelta(seconds=90),
+            schedule_timeout=timedelta(minutes=2),
+            retries=1,
+        ),
+        hatchet.task(
+            stock_projector,
+            name="stock-projector",
+            input_model=CronTaskInput,
+            on_crons=[cfg.stock_projector_cron],
+            concurrency=relay_concurrency,
+            execution_timeout=timedelta(seconds=90),
+            schedule_timeout=timedelta(minutes=2),
+            retries=1,
+        ),
+    ]

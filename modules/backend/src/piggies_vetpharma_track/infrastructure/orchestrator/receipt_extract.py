@@ -1,4 +1,4 @@
-"""Hatchet task + dispatcher for receipt PDF extraction (#171).
+"""Hatchet task + dispatcher for receipt PDF extraction (#171 / PVT-004).
 
 API path stays enqueue-only: persist ``receipt_extraction_run``, then fire this
 task. The worker leases via ``FOR UPDATE SKIP LOCKED`` (same semantics as the
@@ -15,18 +15,17 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from hatchet_sdk import (
-    ConcurrencyExpression,
-    ConcurrencyLimitStrategy,
-    Context,
-    EmptyModel,
-    Hatchet,
-    NonRetryableException,
-)
-from pydantic import BaseModel, ValidationError
+from papita.jobs import HatchetAdapter, InvalidJobInputError, TenantJobInput
+from pydantic import ValidationError, field_validator
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.orchestrator.adapter import (
+    CronTaskInput,
+    build_hatchet_adapter,
+    require_uuid_str,
+    singleton_cron_concurrency,
+)
 from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_session_factory,
     build_sync_engine,
@@ -38,29 +37,41 @@ from piggies_vetpharma_track.infrastructure.workers.receipt_extraction import (
 
 logger = logging.getLogger(__name__)
 
-_RECONCILE_CONCURRENCY = ConcurrencyExpression(
-    expression="'constant'",
-    max_runs=1,
-    # Keep an in-flight drain; drop a new tick rather than cancelling OCR mid-PDF.
-    limit_strategy=ConcurrencyLimitStrategy.CANCEL_NEWEST,
-)
 
-
-class ReceiptExtractInput(BaseModel):
+class ReceiptExtractInput(TenantJobInput):
     """Tenant-scoped handoff from the API after ``queue_extraction`` commits."""
 
-    tenant_id: UUID
-    receipt_import_id: UUID
+    receipt_import_id: str
+
+    @field_validator("tenant_id", mode="before")
+    @classmethod
+    def _validate_tenant_uuid(cls, value: Any) -> str:
+        return require_uuid_str(value, task_name="receipt-extract", field_name="tenant_id")
+
+    @field_validator("receipt_import_id", mode="before")
+    @classmethod
+    def _validate_import_uuid(cls, value: Any) -> str:
+        return require_uuid_str(value, task_name="receipt-extract", field_name="receipt_import_id")
+
+    @property
+    def tenant_uuid(self) -> UUID:
+        """Parsed tenant UUID."""
+        return UUID(self.tenant_id)
+
+    @property
+    def receipt_import_uuid(self) -> UUID:
+        """Parsed receipt import UUID."""
+        return UUID(self.receipt_import_id)
 
 
 def parse_receipt_extract_input(raw: Any) -> ReceiptExtractInput:
-    """Validate task input; empty / malformed payloads must not retry."""
+    """Validate task input; empty / malformed payloads raise ``InvalidJobInputError``."""
     try:
         if isinstance(raw, ReceiptExtractInput):
             return raw
         return ReceiptExtractInput.model_validate(raw or {})
     except ValidationError as exc:
-        raise NonRetryableException(
+        raise InvalidJobInputError(
             "receipt-extract requires UUID tenant_id and receipt_import_id "
             "(do not trigger on Hatchet Default without a payload)"
         ) from exc
@@ -70,59 +81,53 @@ def _session_factory(settings: Settings) -> sessionmaker[Session]:
     return build_session_factory(build_sync_engine(settings))
 
 
-def build_receipt_extract_task(hatchet: Any) -> Any:
-    """Register the event-driven extract task on a Hatchet client."""
+def build_receipt_extract_task(hatchet: HatchetAdapter) -> Any:
+    """Register the event-driven extract task through ``HatchetAdapter``."""
 
-    @hatchet.task(  # type: ignore[untyped-decorator]
-        name="receipt-extract",
-        # Validate inside the task so missing/invalid fields raise NonRetryableException
-        # (SDK input_validator ValidationError was retried and looked like infra failure).
-        execution_timeout=timedelta(minutes=10),
-        schedule_timeout=timedelta(minutes=15),
-        retries=2,
-        backoff_factor=2.0,
-        backoff_max_seconds=120,
-    )
-    def receipt_extract(payload: EmptyModel, ctx: Context) -> dict[str, int]:
+    def receipt_extract(payload: ReceiptExtractInput, ctx: Any) -> dict[str, int]:
         """Lease the requested import's pending run (idempotent)."""
         del ctx
-        # EmptyModel(extra=allow) carries the run payload fields.
-        parsed = parse_receipt_extract_input(payload.model_dump())
         settings = get_settings()
         factory = _session_factory(settings)
         session = factory()
         try:
             processed = run_receipt_extraction_for_tenant(
                 session=session,
-                tenant_id=parsed.tenant_id,
-                receipt_import_id=parsed.receipt_import_id,
+                tenant_id=payload.tenant_uuid,
+                receipt_import_id=payload.receipt_import_uuid,
             )
             logger.info(
                 "orchestrator receipt-extract done tenant_id=%s import_id=%s processed=%s",
-                parsed.tenant_id,
-                parsed.receipt_import_id,
+                payload.tenant_id,
+                payload.receipt_import_id,
                 processed,
             )
             return {"processed": processed}
         finally:
             session.close()
 
-    return receipt_extract
+    return hatchet.task(
+        receipt_extract,
+        name="receipt-extract",
+        input_model=ReceiptExtractInput,
+        execution_timeout=timedelta(minutes=10),
+        schedule_timeout=timedelta(minutes=15),
+        retries=2,
+        concurrency=hatchet.tenant_concurrency(max_runs=2),
+        backoff_factor=2.0,
+        backoff_max=timedelta(seconds=120),
+    )
 
 
-def build_receipt_extract_reconcile_task(hatchet: Any, *, settings: Settings | None = None) -> Any:
+def build_receipt_extract_reconcile_task(
+    hatchet: HatchetAdapter,
+    *,
+    settings: Settings | None = None,
+) -> Any:
     """Register a slow drain for pending runs left behind when enqueue fails."""
     cfg = settings or get_settings()
 
-    @hatchet.task(  # type: ignore[untyped-decorator]
-        name="receipt-extract-reconcile",
-        on_crons=[cfg.receipt_extract_reconcile_cron],
-        concurrency=_RECONCILE_CONCURRENCY,
-        execution_timeout=timedelta(minutes=15),
-        schedule_timeout=timedelta(minutes=5),
-        retries=1,
-    )
-    def receipt_extract_reconcile(payload: EmptyModel, ctx: Context) -> dict[str, int]:
+    def receipt_extract_reconcile(payload: CronTaskInput, ctx: Any) -> dict[str, int]:
         del payload, ctx
         factory = _session_factory(cfg)
         processed = run_receipt_extraction_all_tenants(session_factory=factory)
@@ -130,7 +135,16 @@ def build_receipt_extract_reconcile_task(hatchet: Any, *, settings: Settings | N
             logger.info("orchestrator receipt-extract-reconcile processed=%s", processed)
         return {"processed": processed}
 
-    return receipt_extract_reconcile
+    return hatchet.task(
+        receipt_extract_reconcile,
+        name="receipt-extract-reconcile",
+        input_model=CronTaskInput,
+        on_crons=[cfg.receipt_extract_reconcile_cron],
+        concurrency=singleton_cron_concurrency(hatchet),
+        execution_timeout=timedelta(minutes=15),
+        schedule_timeout=timedelta(minutes=5),
+        retries=1,
+    )
 
 
 class _TaskHolder:
@@ -140,7 +154,7 @@ class _TaskHolder:
 
 
 class HatchetReceiptExtractionDispatcher:
-    """Fire-and-forget ``receipt-extract`` via hatchet-sdk (requires client token)."""
+    """Fire-and-forget ``receipt-extract`` via ``HatchetAdapter``."""
 
     def __init__(self, *, task: Any | None = None) -> None:
         self._task = task
@@ -149,10 +163,9 @@ class HatchetReceiptExtractionDispatcher:
         try:
             task = self._task if self._task is not None else _default_task()
             payload = ReceiptExtractInput(
-                tenant_id=tenant_id,
-                receipt_import_id=receipt_import_id,
+                tenant_id=str(tenant_id),
+                receipt_import_id=str(receipt_import_id),
             )
-            # Dict input matches EmptyModel task registration (extra=allow).
             ref = task.run(payload.model_dump(mode="json"), wait_for_result=False)
             run_id = getattr(ref, "workflow_run_id", None) or getattr(ref, "run_id", None)
             logger.info(
@@ -163,7 +176,7 @@ class HatchetReceiptExtractionDispatcher:
             )
         except Exception:
             # Never fail the HTTP request: pending run remains for reconcile cron.
-            logger.exception(
+            logger.warning(
                 "failed to enqueue hatchet receipt-extract tenant_id=%s import_id=%s "
                 "(reconcile cron will drain pending)",
                 tenant_id,
@@ -173,7 +186,7 @@ class HatchetReceiptExtractionDispatcher:
 
 def _default_task() -> Any:
     if _TaskHolder.task is None:
-        _TaskHolder.task = build_receipt_extract_task(Hatchet())
+        _TaskHolder.task = build_receipt_extract_task(build_hatchet_adapter())
     return _TaskHolder.task
 
 
@@ -183,16 +196,16 @@ def run_orchestrator_heavy_worker(*, slots: int = 1) -> int:
         build_insights_job_task,
     )
 
-    hatchet = Hatchet()
+    hatchet = build_hatchet_adapter(worker_slots=slots)
     settings = get_settings()
     receipt = build_receipt_extract_task(hatchet)
     reconcile = build_receipt_extract_reconcile_task(hatchet, settings=settings)
     insights = build_insights_job_task(hatchet)
     worker = hatchet.worker(
-        name="piggies-worker-heavy",
+        "piggies-worker-heavy",
+        [receipt, reconcile, insights],
         slots=slots,
         labels={"workload": "heavy", "app": "piggies-vetpharma-track"},
-        workflows=[receipt, reconcile, insights],
     )
     worker.start()
     return 0
