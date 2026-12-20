@@ -7,6 +7,7 @@ Consumers dedupe on stable ``outbox_event.id``.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -140,6 +141,44 @@ def run_outbox_relay_all_tenants(
         finally:
             session.close()
     return outcomes
+
+
+logger = logging.getLogger(__name__)
+
+
+class MultiTenantOutboxRelay:
+    """``papita.jobs.RelayLike`` facade over ``run_outbox_relay_all_tenants``."""
+
+    def __init__(
+        self,
+        *,
+        session_factory: sessionmaker[Session],
+        sink: OutboxSink = log_outbox_sink,
+        batch_size: int = 100,
+    ) -> None:
+        self._session_factory = session_factory
+        self._sink = sink
+        self.batch_size = batch_size
+
+    def relay_once(self) -> int:
+        """Drain one batch per active tenant; return published count to avoid retry storms."""
+        outcomes = run_outbox_relay_all_tenants(
+            session_factory=self._session_factory,
+            sink=self._sink,
+            batch_size=self.batch_size,
+        )
+        claimed = sum(o.claimed for o in outcomes)
+        published = sum(o.published for o in outcomes)
+        failed = sum(o.failed for o in outcomes)
+        if claimed or failed:
+            logger.info(
+                "outbox relay claimed=%s published=%s failed=%s tenants=%s",
+                claimed,
+                published,
+                failed,
+                len(outcomes),
+            )
+        return published
 
 
 def outbox_event_as_dict(event: OutboxEvent) -> dict[str, Any]:

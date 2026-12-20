@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "papita_version": "0.1.1",
+  "papita_version": "0.2.0",
   "harnesses": [
     "cursor",
     "claude",
@@ -19,6 +19,7 @@
     "data",
     "auth",
     "redis",
+    "jobs",
     "testing",
     "cli",
     "release",
@@ -39,7 +40,7 @@
     },
     {
       "path": ".cursor/CLAUDE.md",
-      "sha256": "1de613598bb2bec10f5f39a8eda8856d6a9e75d90fa31db08f042bd55c3d21da"
+      "sha256": "aefccc8ad53a14660f941fa688857d09619ac44696fba8b0cbb237fc5342acee"
     },
     {
       "path": ".cursor/agents/papita-guardrail-check.md",
@@ -76,6 +77,10 @@
     {
       "path": ".cursor/rules/papita/components/design.mdc",
       "sha256": "314b90f0122ea336c1b476494243df7c5fc926f65497bd9fbd3375f8a070bd6a"
+    },
+    {
+      "path": ".cursor/rules/papita/components/jobs.mdc",
+      "sha256": "e7c78999810411503b6817fdfb188337e6997bb3694dbce64428a06003b8f32b"
     },
     {
       "path": ".cursor/rules/papita/components/next-bff.mdc",
@@ -155,7 +160,7 @@
     },
     {
       "path": ".cursor/skills/papita-framework/SKILL.md",
-      "sha256": "6539bcc27dc613028790bde3ee824427098a575878f578d3650a36f9014f3afb"
+      "sha256": "4d4934762f658479802a113cd3b61f0c009c6091934b904ba1c6b1d18dcd901c"
     },
     {
       "path": ".cursor/skills/papita-framework/references/auth.md",
@@ -167,7 +172,7 @@
     },
     {
       "path": ".cursor/skills/papita-framework/references/cli.md",
-      "sha256": "fdb9de7f3df8eb851e4a1dd09ec3d35144ec58635af026851cb5c685aa891b34"
+      "sha256": "7497725089479b780218d0df17a12439d72bb3bf8289ea42a7359579a17f3fff"
     },
     {
       "path": ".cursor/skills/papita-framework/references/core.md",
@@ -175,11 +180,15 @@
     },
     {
       "path": ".cursor/skills/papita-framework/references/data.md",
-      "sha256": "e69c1e4473b77150d6321c43b94af18282a0324b54081c577f53b6333c4919a8"
+      "sha256": "1f88c757fb276c8b9010e4a5db47a446f678798c62f5627032fb506245c97854"
     },
     {
       "path": ".cursor/skills/papita-framework/references/design.md",
       "sha256": "63582283779cf1d530334535b79095880fb0ab18629f09773ca3264fbed09ebe"
+    },
+    {
+      "path": ".cursor/skills/papita-framework/references/jobs.md",
+      "sha256": "a98b32178b45ba997712f578df9839347b47ea9142b6d3894f3d8721e3355f1e"
     },
     {
       "path": ".cursor/skills/papita-framework/references/next-bff.md",
@@ -203,7 +212,7 @@
     },
     {
       "path": ".cursor/skills/papita-framework/references/web-core.md",
-      "sha256": "0296177e18420788896a878e0d9eec1dc974abb52bcdb76acaf1ac529e921d3e"
+      "sha256": "77ba26a96ea9c92c9285a548c3fba03268b74115ecf162393690bcb19b0ab3dc"
     },
     {
       "path": ".cursor/skills/papita-framework/references/web.md",

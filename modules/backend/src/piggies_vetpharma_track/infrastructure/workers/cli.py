@@ -7,9 +7,10 @@ import logging
 import os
 import signal
 import sys
-import time
+import threading
 from collections.abc import Callable
 
+from papita.jobs import PollingWorker, run_outbox_relay
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
@@ -21,7 +22,7 @@ from piggies_vetpharma_track.infrastructure.workers.lot_expiry_scan import (
     run_lot_expiry_scan_all_tenants,
 )
 from piggies_vetpharma_track.infrastructure.workers.outbox_relay import (
-    run_outbox_relay_all_tenants,
+    MultiTenantOutboxRelay,
 )
 from piggies_vetpharma_track.infrastructure.workers.receipt_extraction import (
     run_receipt_extraction_all_tenants,
@@ -38,13 +39,14 @@ from piggies_vetpharma_track.infrastructure.workers.vfd_expiry_scan import (
 
 logger = logging.getLogger(__name__)
 
-# Mutable stop flag so signal handlers avoid a module-level ``global`` assignment.
-_STOP: dict[str, bool] = {"value": False}
 
+def _install_stop_handlers(stop_event: threading.Event) -> None:
+    def _handle_stop(signum: int, _frame: object) -> None:
+        logger.info("received signal %s; stopping after current cycle", signum)
+        stop_event.set()
 
-def _handle_stop(signum: int, _frame: object) -> None:
-    logger.info("received signal %s; stopping after current cycle", signum)
-    _STOP["value"] = True
+    signal.signal(signal.SIGTERM, _handle_stop)
+    signal.signal(signal.SIGINT, _handle_stop)
 
 
 def _poll_seconds(env_name: str, default: float) -> float:
@@ -55,20 +57,19 @@ def _poll_seconds(env_name: str, default: float) -> float:
 
 
 def _run_loop(*, name: str, once: bool, interval_seconds: float, tick: Callable[[], None]) -> int:
-    signal.signal(signal.SIGTERM, _handle_stop)
-    signal.signal(signal.SIGINT, _handle_stop)
-    while not _STOP["value"]:
-        started = time.perf_counter()
-        try:
-            tick()
-        except Exception:  # noqa: BLE001 — keep looping workers alive across transient failures
-            logger.exception("%s cycle failed", name)
-            if once:
-                return 1
-        if once or _STOP["value"]:
-            break
-        elapsed = time.perf_counter() - started
-        time.sleep(max(0.0, interval_seconds - elapsed))
+    stop_event = threading.Event()
+    _install_stop_handlers(stop_event)
+    worker = PollingWorker(
+        tick,
+        interval=interval_seconds,
+        stop_event=stop_event,
+        max_backoff=max(interval_seconds, 300.0),
+        logger=logger,
+        name=name,
+    )
+    if once:
+        return 0 if worker.run_once() else 1
+    worker.run()
     return 0
 
 
@@ -77,7 +78,7 @@ def _session_factory(settings: Settings) -> sessionmaker[Session]:
 
 
 def run_outbox(*, once: bool) -> int:
-    """function run_outbox."""
+    """Drain unpublished outbox events via ``papita.jobs.run_outbox_relay``."""
     settings = get_settings()
     factory = _session_factory(settings)
     interval = _poll_seconds("OUTBOX_RELAY_POLL_SECONDS", 2.0)
@@ -96,22 +97,24 @@ def run_outbox(*, once: bool) -> int:
         ),
         invite_tenant_slugs=settings.cognito_invite_allowed_slugs(),
     )
-
-    def tick() -> None:
-        outcomes = run_outbox_relay_all_tenants(session_factory=factory, sink=sink)
-        claimed = sum(o.claimed for o in outcomes)
-        published = sum(o.published for o in outcomes)
-        failed = sum(o.failed for o in outcomes)
-        if claimed or failed:
-            logger.info(
-                "outbox relay claimed=%s published=%s failed=%s tenants=%s",
-                claimed,
-                published,
-                failed,
-                len(outcomes),
-            )
-
-    return _run_loop(name="outbox", once=once, interval_seconds=interval, tick=tick)
+    relay = MultiTenantOutboxRelay(session_factory=factory, sink=sink)
+    stop_event = threading.Event()
+    _install_stop_handlers(stop_event)
+    if once:
+        try:
+            relay.relay_once()
+        except Exception:  # noqa: BLE001 — match CronJob non-zero exit semantics
+            logger.error("outbox single cycle failed")
+            return 1
+        return 0
+    run_outbox_relay(
+        relay,
+        interval=interval,
+        stop_event=stop_event,
+        max_backoff=max(interval, 60.0),
+        logger=logger,
+    )
+    return 0
 
 
 def run_projector(*, once: bool) -> int:
@@ -177,7 +180,7 @@ def run_receipt_extract(*, once: bool) -> int:
 
 
 def run_orchestrator_heavy(*, once: bool) -> int:
-    """Hatchet worker for PDF/OCR (and later Insights). Ignores ``--once``."""
+    """Hatchet worker for PDF/OCR (and Insights). Ignores ``--once``."""
     del once
     from piggies_vetpharma_track.infrastructure.orchestrator.receipt_extract import (
         run_orchestrator_heavy_worker,

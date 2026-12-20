@@ -596,3 +596,32 @@ is the check.
 - Effect at deploy time: preprod only, at its next deploy. Prod and lab are unchanged until their overlays change.
 - Not verified: `helm template` with the proposed overlays, and a preprod deploy (human-run).
 - Framework gap G13 (plain-text 400 body) is open; no local workaround.
+
+### PVT-004 — workers and Hatchet orchestration (`papita.jobs`)
+
+- Dependency: enabled `hatchet` extra on `papita-platform[fastapi,sqlalchemy,auth,redis,hatchet]` at
+  `v0.2.0` (locks `hatchet-sdk 2.1.1`), bumped `.github/workflows/ci.yml` and `modules/frontend/package.json`
+  (`@papita/*`) to `v0.2.0`, and synced the `jobs` agent-pack rules/references via `papita agents sync`.
+- Facade (`infrastructure/orchestrator/adapter.py`): `build_hatchet_settings()` reads
+  `PAPITA_HATCHET_*` first and falls back to `HATCHET_CLIENT_*` (auto-enabling
+  `allow_cluster_plaintext=True` only when `tls_strategy="none"` and `host_port` is
+  `*.svc` / `*.svc.cluster.local`), keeping existing Helm secrets and Compose envs working while
+  enforcing all `HatchetSettings` TLS/host invariants.
+- Tasks & workers: `receipt-extract`, `receipt-extract-reconcile`, `insights-async-job`,
+  `lot-expiry-scan`, `vfd-expiry-scan`, `reorder-policy-eval`, `outbox-relay`, and
+  `stock-projector` register through `HatchetAdapter.task(...)`. Tenant-scoped inputs subclass
+  `TenantJobInput` with `tenant_concurrency(...)` and non-retryable `InvalidJobInputError`
+  (no input values leaked). Legacy CLI pollers (`infrastructure/workers/cli.py`) run on
+  `papita.jobs.PollingWorker` and `run_outbox_relay` (`MultiTenantOutboxRelay`), keeping the
+  existing `outbox_event` table schema intact.
+- Metrics scrape posture (Compose-on-Proxmox vs Helm):
+  - `presentation/api/app.py` keeps `metrics="off"` on `papita.web.create_app(...)`; the
+    authenticated `/health` endpoint continues exposing app-level SLI snapshots (`outbox_lag_seconds_max`,
+    etc.).
+  - Under **Compose-on-Proxmox** (#298), Prometheus scrapes host/container exporters on the internal
+    bridge network without requiring a Kubernetes `ServiceMonitor` or `papita-app-lib`. Only enable
+    `papita.web` `/metrics` (`metrics="internal"` on a dedicated internal port, e.g. `:9100`) if a
+    Prometheus scrape target is explicitly added for the API/worker containers; never expose `/metrics`
+    on the public ingress or BFF proxy.
+  - Under **Helm**, `/metrics` remains off until `deploy_target=helm` adopts `papita-app-lib`
+    (step 8, deferred).
