@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { withIdempotency } from "@papita/web-core";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -452,7 +453,9 @@ export function MonthlyReport() {
                 type="button"
                 className="vp-monthly-export__btn"
                 onClick={() =>
-                  void downloadInsightsCsv("insights/purchasing/monthly/export", search.toString())
+                  void withIdempotency((idempotencyKey) =>
+                    downloadInsightsCsv("insights/purchasing/monthly/export", search.toString(), idempotencyKey),
+                  )
                 }
               >
                 <CsvExportIcon className="size-4 shrink-0" />

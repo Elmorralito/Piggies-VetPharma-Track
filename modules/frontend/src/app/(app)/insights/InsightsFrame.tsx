@@ -1,6 +1,8 @@
 "use client";
 
 
+import { withIdempotency } from "@papita/web-core";
+
 import { Select } from "@/components/Select";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -594,28 +596,43 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       const versionOf = (key: string) =>
         settings.find((row) => row.key === key)?.tenant?.version ?? null;
       if (min) {
-        await saveInsightsOverride({
-          key: "cover_min_days",
-          level: "tenant",
-          value: Number.parseInt(min, 10),
-          expected_version: versionOf("cover_min_days"),
-        });
+        await withIdempotency((idempotencyKey) =>
+          saveInsightsOverride(
+            {
+              key: "cover_min_days",
+              level: "tenant",
+              value: Number.parseInt(min, 10),
+              expected_version: versionOf("cover_min_days"),
+            },
+            idempotencyKey,
+          ),
+        );
       }
       if (max) {
-        await saveInsightsOverride({
-          key: "cover_max_days",
-          level: "tenant",
-          value: Number.parseInt(max, 10),
-          expected_version: versionOf("cover_max_days"),
-        });
+        await withIdempotency((idempotencyKey) =>
+          saveInsightsOverride(
+            {
+              key: "cover_max_days",
+              level: "tenant",
+              value: Number.parseInt(max, 10),
+              expected_version: versionOf("cover_max_days"),
+            },
+            idempotencyKey,
+          ),
+        );
       }
       if (basis) {
-        await saveInsightsOverride({
-          key: "cover_demand_basis",
-          level: "tenant",
-          value: basis,
-          expected_version: versionOf("cover_demand_basis"),
-        });
+        await withIdempotency((idempotencyKey) =>
+          saveInsightsOverride(
+            {
+              key: "cover_demand_basis",
+              level: "tenant",
+              value: basis,
+              expected_version: versionOf("cover_demand_basis"),
+            },
+            idempotencyKey,
+          ),
+        );
       }
       setScenarioMessage(copy.scenarioSaved);
     } catch (err) {
@@ -637,7 +654,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
 
   async function removeView(view: SavedInsightView) {
     try {
-      await deleteSavedView(view.id, view.version);
+      await withIdempotency((idempotencyKey) => deleteSavedView(view.id, view.version, idempotencyKey));
       setViewNotice(false);
       setViewsRevision((value) => value + 1);
     } catch (err) {
@@ -658,20 +675,31 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       : Boolean(owned?.shared_with_tenant);
     try {
       if (owned) {
-        await updateSavedView(owned.id, {
-          name: trimmed,
-          route: pathname,
-          params,
-          shared_with_tenant: shared,
-          expected_version: owned.version,
-        });
+        await withIdempotency((idempotencyKey) =>
+          updateSavedView(
+            owned.id,
+            {
+              name: trimmed,
+              route: pathname,
+              params,
+              shared_with_tenant: shared,
+              expected_version: owned.version,
+            },
+            idempotencyKey,
+          ),
+        );
       } else {
-        await saveSavedView({
-          name: trimmed,
-          route: pathname,
-          params,
-          shared_with_tenant: shared,
-        });
+        await withIdempotency((idempotencyKey) =>
+          saveSavedView(
+            {
+              name: trimmed,
+              route: pathname,
+              params,
+              shared_with_tenant: shared,
+            },
+            idempotencyKey,
+          ),
+        );
       }
       setName("");
       setShareView(false);
@@ -822,9 +850,8 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               aria-label={copy.exportCsv}
               title={copy.exportCsv}
               onClick={() =>
-                void downloadInsightsCsv(
-                  EXPORT_PATHS[pathname],
-                  searchParams.toString(),
+                void withIdempotency((idempotencyKey) =>
+                  downloadInsightsCsv(EXPORT_PATHS[pathname], searchParams.toString(), idempotencyKey),
                 ).catch((err) => setScenarioError(formatApiError(err).guidance))
               }
             >

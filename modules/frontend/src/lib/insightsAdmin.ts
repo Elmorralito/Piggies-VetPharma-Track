@@ -1,6 +1,6 @@
 /** Insights admin API: settings catalog, overrides, and per-user scope (#149 Phase 4). */
 
-import { apiFetch, apiFetchBlob, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, apiFetchBlob } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 
 /** Sync export paths → async job kinds (#175). */
@@ -136,7 +136,7 @@ export async function saveInsightsOverride(
     value: unknown;
     expected_version?: number | null;
   },
-  idempotencyKey: string = newIdempotencyKey(),
+  idempotencyKey: string,
 ): Promise<OverrideRow> {
   return apiFetch<OverrideRow>("insights/settings/overrides", {
     method: "PUT",
@@ -154,7 +154,7 @@ export async function saveInsightsOverride(
 export async function revokeInsightsOverride(
   overrideId: string,
   expectedVersion: number,
-  idempotencyKey: string = newIdempotencyKey(),
+  idempotencyKey: string,
 ): Promise<OverrideRow> {
   return apiFetch<OverrideRow>(`insights/settings/overrides/${overrideId}`, {
     method: "DELETE",
@@ -170,7 +170,7 @@ export async function getInsightsScope(userId: string): Promise<ScopeRow> {
 export async function replaceInsightsScope(
   userId: string,
   input: { mode: ScopeMode; rules: { dimension: string; value: string }[]; expected_version: number },
-  idempotencyKey: string = newIdempotencyKey(),
+  idempotencyKey: string,
 ): Promise<ScopeRow> {
   return apiFetch<ScopeRow>(`insights/scope/${userId}`, {
     method: "PUT",
@@ -296,23 +296,26 @@ export function listSavedViews() {
   return apiFetch<{ views: SavedInsightView[] }>("insights/saved-views");
 }
 
-export function saveSavedView(body: {
-  name: string;
-  route: string;
-  params: Record<string, string>;
-  shared_with_tenant: boolean;
-}) {
+export function saveSavedView(
+  body: {
+    name: string;
+    route: string;
+    params: Record<string, string>;
+    shared_with_tenant: boolean;
+  },
+  idempotencyKey: string,
+) {
   return apiFetch<SavedInsightView>("insights/saved-views", {
     method: "POST",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     body,
   });
 }
 
-export function deleteSavedView(viewId: string, expectedVersion: number) {
+export function deleteSavedView(viewId: string, expectedVersion: number, idempotencyKey: string) {
   return apiFetch<{ deleted: string }>(`insights/saved-views/${viewId}`, {
     method: "DELETE",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     searchParams: { expected_version: String(expectedVersion) },
   });
 }
@@ -326,17 +329,18 @@ export function updateSavedView(
     shared_with_tenant: boolean;
     expected_version: number;
   },
+  idempotencyKey: string,
 ) {
   const { expected_version: expectedVersion, ...rest } = body;
   return apiFetch<SavedInsightView>(`insights/saved-views/${viewId}`, {
     method: "PUT",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     searchParams: { expected_version: String(expectedVersion) },
     body: rest,
   });
 }
 
-export async function downloadInsightsCsv(path: string, search: string): Promise<void> {
+export async function downloadInsightsCsv(path: string, search: string, idempotencyKey: string): Promise<void> {
   const kind = EXPORT_JOB_KIND_BY_PATH[path];
   if (!kind) {
     throw new ApiClientError(400, {
@@ -348,7 +352,7 @@ export async function downloadInsightsCsv(path: string, search: string): Promise
   }
   const created = await apiFetch<InsightsJobCreated>(`insights/jobs/export/${kind}`, {
     method: "POST",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     searchParams: searchParamsFromQuery(search),
   });
   const done = await pollInsightsJob(created.id);
@@ -376,7 +380,7 @@ export function getFxPolicy() {
 
 export function saveFxPolicy(
   body: { reporting_currency: string | null; expected_version: number },
-  idempotencyKey: string = newIdempotencyKey(),
+  idempotencyKey: string,
 ) {
   return apiFetch<FxPolicy>("insights/fx/policy", {
     method: "PUT",
@@ -392,7 +396,7 @@ export function appendFxRate(
     rate: string;
     effective_on: string;
   },
-  idempotencyKey: string = newIdempotencyKey(),
+  idempotencyKey: string,
 ) {
   return apiFetch<FxPolicy["rates"][number]>("insights/fx/rates", {
     method: "POST",
@@ -409,7 +413,7 @@ export type ConfigTemplate = {
 };
 
 export async function exportInsightsConfig(
-  idempotencyKey: string = newIdempotencyKey(),
+  idempotencyKey: string,
 ): Promise<ConfigTemplate> {
   const created = await apiFetch<InsightsJobCreated>("insights/jobs/export/export_settings", {
     method: "POST",
@@ -432,7 +436,7 @@ export async function exportInsightsConfig(
 
 export async function importInsightsConfig(
   body: ConfigTemplate,
-  idempotencyKey: string = newIdempotencyKey(),
+  idempotencyKey: string,
 ): Promise<{ applied: number }> {
   const created = await apiFetch<InsightsJobCreated>("insights/jobs/import/settings", {
     method: "POST",
