@@ -517,7 +517,7 @@ class SqlAlchemyConsumptionTrackingQuery:
             .where(per_bin.c.tenant_id == tenant_id, *place_predicates(scope))
             .group_by(per_bin.c.item_id, place)
         )
-        found = {
+        found: dict[tuple[UUID, UUID], tuple[date | None, Decimal]] = {
             (item_pk, place_pk): (first_date, _decimal(on_hand))
             for item_pk, place_pk, first_date, on_hand in self._session.connection().execute(stmt).all()
         }

@@ -255,7 +255,9 @@ class WasteHandler(_Reads):
             group_by="none",
         )
         waste_money = sum_money((row.currency, row.amount) for row in current.rows)
-        notes = (NOTE_UNCOSTED,) if count_uncosted((row.currency, row.movements) for row in current.rows) else ()
+        notes: tuple[str, ...] = (
+            (NOTE_UNCOSTED,) if count_uncosted((row.currency, row.movements) for row in current.rows) else ()
+        )
         if not ctx.access.consume_module_enabled:
             notes = (*notes, NOTE_CONSUMPTION_FOLLOWS_RECEIPTS)
         groups = _waste_groups(current.rows, visible=visible)
