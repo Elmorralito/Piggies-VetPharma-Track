@@ -38,9 +38,8 @@ and needs **human approval** for the shared DB.
 
 ### D. Metrics / step 8
 
-`/metrics` stays off on the public API. Helm/`papita-app-lib` blocked on G2–G5 / #298.
-Epic close-out SemVer `2.0.0` via `papita release` only after #304 is verified on `main`.
-Keep epic 304 open after PR #311 merges.
+`/metrics` stays off on the public API. Helm/`papita-app-lib` deferred — Compose-on-Proxmox ([#298](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/298)) supersedes chart port; Step 8 / D8 wording is on `main` ([#297](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/297)).
+Epic #304 close-out: cut **`v2.0.0`** with `papita release prepare` after a breaking Conventional Commit (the GitHub Semantic Release workflow caps majors at minor). Do not hand-edit version fields.
 
 ### E. Incremental frontend shims (not epic blockers)
 

@@ -12,5 +12,5 @@ Working notes for adopting the Papita framework into this repository.
 | [papita-idempotency-outbox-swap-plan.md](./papita-idempotency-outbox-swap-plan.md) | Decision and gated plan for keeping app idempotency/outbox tables   |
 
 Framework upstream: `Elmorralito/papita-project-framework`. This app pins **`v0.2.0`**
-(see the state doc). PR [#297](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/297)
-introduced the original handoff pack; later adoption PRs keep these files current.
+(see the state doc). Adoption landed in #308–#311; [#297](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/297)
+merged the Step 8 / D8 Compose-on-Proxmox pointers. Epic [#304](https://github.com/Elmorralito/Piggies-VetPharma-Track/issues/304) closes with the manual **`v2.0.0`** release.

@@ -1,15 +1,16 @@
 # Papita adoption — current state (handoff SSOT)
 
-Last verified: **2026-12-21** against epic branch / merged PRs #308–#311.
+Last verified: **2026-12-21** against `main` (through [#297](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/297)).
 Strategy / decisions: [papita-framework-adoption.md](./papita-framework-adoption.md).
 Pending backlog: [papita-adoption-pending.md](./papita-adoption-pending.md).
 
 ## One-line status
 
 **Backend steps 0–6 + redis rate limits + password/`api_tokens` parity + `papita.jobs` are on `main`.**
-**Frontend `@papita/*` + BFF/client/CSP/typegen landed in #309; remaining page `web-data` migration is on PR #311.**
+**Frontend `@papita/*` + BFF/client/CSP/typegen + operational `web-data` pages are on `main` (#309, #311).**
 **Prod B4 overlay values are set; cluster sync stays a separate deploy gate.**
-**Still deferred:** Cognito/OAuth/`TokenService` deep auth swap, idempotency/outbox **table** swaps, Helm/`papita-app-lib` (step 8), SemVer `2.0.0`.
+**Epic close-out:** child issues #305–#307 are closed; cut SemVer **`v2.0.0`** with `papita release` (automated workflow caps majors at minor).
+**Still deferred:** Cognito/OAuth/`TokenService` deep auth swap, idempotency/outbox **table** swaps, Helm/`papita-app-lib` (step 8; superseded by Compose-on-Proxmox per #297 / #298).
 
 ## Framework pin
 
@@ -63,5 +64,5 @@ Pending backlog: [papita-adoption-pending.md](./papita-adoption-pending.md).
 
 1. **Auth deep** — only behind `papita-unified-auth` / dedicated issue; existing auth tests are the gate.
 2. **Table swaps** — only with a migration plan and human approval.
-3. Close epic #304 → SemVer `2.0.0` via `papita release` (never hand-edit).
-4. Prod B4 values are set; apply only with a separate deploy / Argo sync approval.
+3. Prod B4 values are set; apply only with a separate deploy / Argo sync approval.
+4. Compose-on-Proxmox deploy track ([#298](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/298)) replaces step-8 Helm unless `deploy_target` stays `helm`.

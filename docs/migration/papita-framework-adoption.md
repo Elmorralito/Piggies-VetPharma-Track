@@ -2,7 +2,11 @@
 
 Status: **approved** (2026-12-14). Living status is in
 [papita-adoption-state.md](./papita-adoption-state.md). Steps 0–7 and `papita.jobs` are on
-`main` or PR #311; step 8 and the epic `2.0.0` close-out stay deferred. Historical
+`main` ([#311](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/311)). Step 8 Helm is
+deferred in favor of Compose-on-Proxmox ([#298](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/298);
+documented in [#297](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/297)). Epic
+[#304](https://github.com/Elmorralito/Piggies-VetPharma-Track/issues/304) close-out is the manual
+**`v2.0.0`** line. Historical
 implementation-log headings below still say “uncommitted” for the original landing of each
 step; see the [implementation log](#implementation-log).
 
@@ -346,7 +350,7 @@ header`, not the error envelope. The status is right, but the body breaks the en
 | #   | Decision                                                                                                      | Status                                                                                                                                                                                                                                                                                    |
 | --- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1  | Framework pin                                                                                                 | **Decided:** cut framework `v0.1.0` first, pin every artifact to it (the tag itself is a separate, human-approved release in the framework repo)                                                                                                                                          |
-| D2  | Version line                                                                                                  | **Decided:** align manifests with `papita versions set 1.48.0`; release this migration as a manual `v2.0.0`                                                                                                                                                                               |
+| D2  | Version line                                                                                                  | **Decided:** align manifests with `papita versions`; cut this migration as a manual **`v2.0.0`** (automated releases stay capped at minor)                                                                                                                                                |
 | D3  | Package manager / Node                                                                                        | **Decided:** pnpm, Node 22                                                                                                                                                                                                                                                                |
 | D4  | Env var names                                                                                                 | **Applied in step 4:** today's names kept (recommendation); `PIGGIES_*` aliases not added                                                                                                                                                                                                 |
 | D5  | Docs in prod                                                                                                  | **Step 5 applied the root-path part:** `/openapi.json`, `/docs` and `/redoc` are app-owned routes at the same paths. Gating them in production (session or off) is still open                                                                                                             |
