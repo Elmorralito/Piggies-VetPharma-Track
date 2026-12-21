@@ -1,7 +1,11 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 
+import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { formatApiError } from "@/lib/api";
@@ -19,86 +23,72 @@ const fieldClass = "vp-input mt-1 w-full text-sm";
 
 /** Reporting currency, exchange rates, and configuration files. */
 export function InsightsPhase7Panel() {
+  const { auth } = useSelectedBin();
   const t = useMessages();
   const copy = t.insights;
-  const [policy, setPolicy] = useState<FxPolicy | null>(null);
+  const queryClient = useQueryClient();
+  const fxPolicyQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource("insights-fx-policy")
+        .details(),
+    [auth.tenant_id, auth.user_id],
+  );
   const [currency, setCurrency] = useState("");
   const [fromCurrency, setFromCurrency] = useState("USD");
   const [toCurrency, setToCurrency] = useState("EUR");
   const [rate, setRate] = useState("");
   const [effectiveOn, setEffectiveOn] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+
+  const fxPolicyQuery = useQuery({
+    queryKey: fxPolicyQueryKey,
+    queryFn: () => getFxPolicy(),
+  });
 
   useEffect(() => {
-    let live = true;
-    getFxPolicy()
-      .then((found) => {
-        if (!live) return;
-        setPolicy(found);
-        setCurrency(found.reporting_currency ?? "");
-      })
-      .catch((err) => {
-        if (live) setError(formatApiError(err).guidance);
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
+    if (!fxPolicyQuery.data) return;
+    setCurrency(fxPolicyQuery.data.reporting_currency ?? "");
+  }, [fxPolicyQuery.data]);
 
-  async function saveCurrency(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    try {
-      const saved = await saveFxPolicy({
-        reporting_currency: currency.trim() ? currency.trim().toUpperCase() : null,
-        expected_version: policy?.version ?? 0,
-      });
-      setPolicy(saved);
+  const savePolicyMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { reporting_currency: string | null; expected_version: number },
+      FxPolicy
+    >((body, idempotencyKey) => saveFxPolicy(body, idempotencyKey)),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(fxPolicyQueryKey, saved);
       setMessage(copy.viewSaved);
-    } catch (err) {
-      setError(formatApiError(err).guidance);
-    }
-  }
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err).guidance);
+    },
+  });
 
-  async function addRate(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    try {
-      await appendFxRate({
-        from_currency: fromCurrency,
-        to_currency: toCurrency,
-        rate,
-        effective_on: effectiveOn,
-      });
-      const found = await getFxPolicy();
-      setPolicy(found);
+  const appendRateMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { from_currency: string; to_currency: string; rate: string; effective_on: string },
+      FxPolicy["rates"][number]
+    >((body, idempotencyKey) => appendFxRate(body, idempotencyKey)),
+    onSuccess: async () => {
       setRate("");
       setMessage(copy.viewSaved);
-    } catch (err) {
-      setError(formatApiError(err).guidance);
-    }
-  }
+      await queryClient.invalidateQueries({ queryKey: fxPolicyQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err).guidance);
+    },
+  });
 
-  async function clearCurrency() {
-    setError(null);
-    setCurrency("");
-    try {
-      const saved = await saveFxPolicy({
-        reporting_currency: null,
-        expected_version: policy?.version ?? 0,
-      });
-      setPolicy(saved);
-      setMessage(copy.viewSaved);
-    } catch (err) {
-      setError(formatApiError(err).guidance);
-    }
-  }
-
-  async function downloadConfig() {
-    setError(null);
-    try {
-      const file = await exportInsightsConfig();
+  const exportConfigMutation = useMutation({
+    mutationFn: idempotentMutation<void, ConfigTemplate>((_vars, idempotencyKey) =>
+      exportInsightsConfig(idempotencyKey),
+    ),
+    onSuccess: (file) => {
       const blob = new Blob([JSON.stringify(file, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -106,22 +96,83 @@ export function InsightsPhase7Panel() {
       link.download = "insights-configuration.json";
       link.click();
       URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(formatApiError(err).guidance);
-    }
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err).guidance);
+    },
+  });
+
+  const importConfigMutation = useMutation({
+    mutationFn: idempotentMutation<ConfigTemplate, { applied: number }>((body, idempotencyKey) =>
+      importInsightsConfig(body, idempotencyKey),
+    ),
+    onSuccess: (result) => {
+      setMessage(copy.configImported.replace("{n}", String(result.applied)));
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err).guidance);
+    },
+  });
+
+  const policy = fxPolicyQuery.data ?? null;
+  const error =
+    mutationError ?? (fxPolicyQuery.error ? formatApiError(fxPolicyQuery.error).guidance : null);
+  const busy =
+    savePolicyMutation.isPending ||
+    appendRateMutation.isPending ||
+    exportConfigMutation.isPending ||
+    importConfigMutation.isPending;
+
+  async function saveCurrency(event: FormEvent) {
+    event.preventDefault();
+    setMutationError(null);
+    await savePolicyMutation
+      .mutateAsync({
+        reporting_currency: currency.trim() ? currency.trim().toUpperCase() : null,
+        expected_version: policy?.version ?? 0,
+      })
+      .catch(() => undefined);
+  }
+
+  async function addRate(event: FormEvent) {
+    event.preventDefault();
+    setMutationError(null);
+    await appendRateMutation
+      .mutateAsync({
+        from_currency: fromCurrency,
+        to_currency: toCurrency,
+        rate,
+        effective_on: effectiveOn,
+      })
+      .catch(() => undefined);
+  }
+
+  async function clearCurrency() {
+    setMutationError(null);
+    setCurrency("");
+    await savePolicyMutation
+      .mutateAsync({
+        reporting_currency: null,
+        expected_version: policy?.version ?? 0,
+      })
+      .catch(() => undefined);
+  }
+
+  async function downloadConfig() {
+    setMutationError(null);
+    await exportConfigMutation.mutateAsync(undefined).catch(() => undefined);
   }
 
   async function onImport(file: File) {
-    setError(null);
+    setMutationError(null);
     let parsed: ConfigTemplate;
     try {
       parsed = JSON.parse(await file.text()) as ConfigTemplate;
     } catch {
-      setError(copy.configInvalid);
+      setMutationError(copy.configInvalid);
       return;
     }
-    const result = await importInsightsConfig(parsed);
-    setMessage(copy.configImported.replace("{n}", String(result.applied)));
+    await importConfigMutation.mutateAsync(parsed).catch(() => undefined);
   }
 
   return (
@@ -150,12 +201,13 @@ export function InsightsPhase7Panel() {
             />
           </label>
           <div className="vp-insights-admin__actions sm:self-end">
-            <button type="submit" className="vp-btn-primary px-3 text-sm">
+            <button type="submit" disabled={busy} className="vp-btn-primary px-3 text-sm disabled:opacity-60">
               {copy.fxSave}
             </button>
             <button
               type="button"
-              className="vp-btn-ghost border border-line px-3 text-sm"
+              disabled={busy}
+              className="vp-btn-ghost border border-line px-3 text-sm disabled:opacity-60"
               onClick={() => void clearCurrency()}
             >
               {copy.fxClear}
@@ -207,7 +259,7 @@ export function InsightsPhase7Panel() {
             />
           </label>
           <div className="vp-insights-admin__actions self-end">
-            <button type="submit" className="vp-btn-primary px-3 text-sm">
+            <button type="submit" disabled={busy} className="vp-btn-primary px-3 text-sm disabled:opacity-60">
               {copy.fxAdd}
             </button>
           </div>
@@ -224,7 +276,8 @@ export function InsightsPhase7Panel() {
         <div className="vp-insights-admin__actions">
           <button
             type="button"
-            className="vp-btn-ghost border border-line px-3 text-sm"
+            disabled={busy}
+            className="vp-btn-ghost border border-line px-3 text-sm disabled:opacity-60"
             onClick={() => void downloadConfig()}
           >
             {copy.configExport}
@@ -234,11 +287,12 @@ export function InsightsPhase7Panel() {
             <input
               type="file"
               accept="application/json"
+              disabled={busy}
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
-                if (file) void onImport(file).catch((err) => setError(formatApiError(err).guidance));
+                if (file) void onImport(file);
               }}
             />
           </label>

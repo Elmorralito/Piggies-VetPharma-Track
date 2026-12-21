@@ -128,16 +128,19 @@ export async function listInsightsSettings(): Promise<SettingRow[]> {
   return body.settings ?? [];
 }
 
-export async function saveInsightsOverride(input: {
-  key: string;
-  level: string;
-  subject?: string;
-  value: unknown;
-  expected_version?: number | null;
-}): Promise<OverrideRow> {
+export async function saveInsightsOverride(
+  input: {
+    key: string;
+    level: string;
+    subject?: string;
+    value: unknown;
+    expected_version?: number | null;
+  },
+  idempotencyKey: string = newIdempotencyKey(),
+): Promise<OverrideRow> {
   return apiFetch<OverrideRow>("insights/settings/overrides", {
     method: "PUT",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     body: {
       key: input.key,
       level: input.level,
@@ -151,10 +154,11 @@ export async function saveInsightsOverride(input: {
 export async function revokeInsightsOverride(
   overrideId: string,
   expectedVersion: number,
+  idempotencyKey: string = newIdempotencyKey(),
 ): Promise<OverrideRow> {
   return apiFetch<OverrideRow>(`insights/settings/overrides/${overrideId}`, {
     method: "DELETE",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     searchParams: { expected_version: String(expectedVersion) },
   });
 }
@@ -166,10 +170,11 @@ export async function getInsightsScope(userId: string): Promise<ScopeRow> {
 export async function replaceInsightsScope(
   userId: string,
   input: { mode: ScopeMode; rules: { dimension: string; value: string }[]; expected_version: number },
+  idempotencyKey: string = newIdempotencyKey(),
 ): Promise<ScopeRow> {
   return apiFetch<ScopeRow>(`insights/scope/${userId}`, {
     method: "PUT",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     body: input,
   });
 }
@@ -369,23 +374,29 @@ export function getFxPolicy() {
   return apiFetch<FxPolicy>("insights/fx");
 }
 
-export function saveFxPolicy(body: { reporting_currency: string | null; expected_version: number }) {
+export function saveFxPolicy(
+  body: { reporting_currency: string | null; expected_version: number },
+  idempotencyKey: string = newIdempotencyKey(),
+) {
   return apiFetch<FxPolicy>("insights/fx/policy", {
     method: "PUT",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     body,
   });
 }
 
-export function appendFxRate(body: {
-  from_currency: string;
-  to_currency: string;
-  rate: string;
-  effective_on: string;
-}) {
+export function appendFxRate(
+  body: {
+    from_currency: string;
+    to_currency: string;
+    rate: string;
+    effective_on: string;
+  },
+  idempotencyKey: string = newIdempotencyKey(),
+) {
   return apiFetch<FxPolicy["rates"][number]>("insights/fx/rates", {
     method: "POST",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     body,
   });
 }
@@ -397,10 +408,12 @@ export type ConfigTemplate = {
   overrides: { key: string; level: string; subject: string; value: unknown; expected_version: number | null }[];
 };
 
-export async function exportInsightsConfig(): Promise<ConfigTemplate> {
+export async function exportInsightsConfig(
+  idempotencyKey: string = newIdempotencyKey(),
+): Promise<ConfigTemplate> {
   const created = await apiFetch<InsightsJobCreated>("insights/jobs/export/export_settings", {
     method: "POST",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
   });
   const done = await pollInsightsJob(created.id);
   if (done.status === "failed") {
@@ -417,10 +430,13 @@ export async function exportInsightsConfig(): Promise<ConfigTemplate> {
   return JSON.parse(text) as ConfigTemplate;
 }
 
-export async function importInsightsConfig(body: ConfigTemplate): Promise<{ applied: number }> {
+export async function importInsightsConfig(
+  body: ConfigTemplate,
+  idempotencyKey: string = newIdempotencyKey(),
+): Promise<{ applied: number }> {
   const created = await apiFetch<InsightsJobCreated>("insights/jobs/import/settings", {
     method: "POST",
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
     body: {
       tenant_id: body.tenant_id ?? null,
       overrides: body.overrides,
