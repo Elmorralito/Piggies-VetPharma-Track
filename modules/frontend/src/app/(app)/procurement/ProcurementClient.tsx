@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createQueryKeys } from "@papita/web-core";
 import { idempotentMutation } from "@papita/web-data";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -734,11 +734,108 @@ export default function ProcurementClient() {
   const canRequestsTab =
     requestsEnabled && (canRaiseRequests || canApprove || canOrders);
 
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [orders, setOrders] = useState<PurchaseOrderDetail[]>([]);
-  const [requests, setRequests] = useState<PurchaseRequest[]>([]);
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [products, setProducts] = useState<ReferenceProduct[]>([]);
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const queryClient = useQueryClient();
+  const ordersResource = useMemo(() => keys.resource("procurement-orders"), [keys]);
+  const catalogResource = useMemo(() => keys.resource("procurement-catalog"), [keys]);
+  const requestsResource = useMemo(() => keys.resource("procurement-requests"), [keys]);
+  const orderDetailResource = useMemo(() => keys.resource("procurement-order-detail"), [keys]);
+  const orderDetailKey = useCallback(
+    (poId: string, pendingProducts: boolean) =>
+      [...orderDetailResource.detail(poId), { pendingProducts }] as const,
+    [orderDetailResource],
+  );
+  const ordersLoadEnabled = ordersEnabled || receiveEnabled;
+
+  const ordersQuery = useQuery({
+    queryKey: ordersResource.list({ limit: 50, includeLines: true }),
+    queryFn: async ({ signal }) => {
+      const poList = await apiFetch<{ items: PurchaseOrderSummary[] }>(
+        "procurement/purchase-orders",
+        {
+          signal,
+          // Lines already selectinloaded server-side for status/line_count — embed them
+          // so receive tab needs no per-PO detail fan-out.
+          searchParams: { limit: "50", include_lines: "true" },
+        },
+      );
+      return poList.items ?? [];
+    },
+    enabled: ordersLoadEnabled,
+    placeholderData: keepPreviousData,
+  });
+  const catalogQuery = useQuery({
+    queryKey: catalogResource.list(),
+    queryFn: async () => {
+      const [suppliers, items, prod] = await Promise.all([
+        getSuppliers(),
+        getInventoryItems(),
+        getReferenceProducts(),
+      ]);
+      const products: ReferenceProduct[] = prod.map((row) => ({
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        item_class: row.item_class ?? "",
+        base_uom: row.base_uom,
+        is_active: row.is_active !== false,
+      }));
+      return { suppliers, items, products };
+    },
+    enabled: ordersLoadEnabled,
+    placeholderData: keepPreviousData,
+  });
+  const requestsQuery = useQuery({
+    queryKey: requestsResource.list({ status: requestFilter }),
+    queryFn: async ({ signal }) => {
+      if (requestFilter === "closed") {
+        const batches = await Promise.all(
+          ["rejected", "cancelled", "converted"].map((status) =>
+            apiFetch<{ items: PurchaseRequest[] }>("purchase-requests", {
+              signal,
+              searchParams: { status, limit: "50" },
+            }),
+          ),
+        );
+        const merged = batches.flatMap((body) => body.items ?? []);
+        merged.sort((a, b) => a.id.localeCompare(b.id));
+        return merged;
+      }
+      const body = await apiFetch<{ items: PurchaseRequest[] }>("purchase-requests", {
+        signal,
+        searchParams: { status: requestFilter, limit: "50" },
+      });
+      return body.items ?? [];
+    },
+    enabled: requestsEnabled,
+    placeholderData: keepPreviousData,
+  });
+  /** Hydrated order details (lines / pending products) layered over the list summaries. */
+  const [orderDetails, setOrderDetails] = useState<Record<string, PurchaseOrderDetail>>({});
+  const orders = useMemo<PurchaseOrderDetail[]>(() => {
+    const summaries = ordersQuery.data ?? [];
+    const listed = new Set(summaries.map((summary) => summary.id));
+    // Details opened outside the (limited) list page stay available, newest first as before.
+    const extras = Object.values(orderDetails).filter((detail) => !listed.has(detail.id));
+    return [
+      ...extras,
+      ...summaries.map((summary) => mergeSummaryOntoOrder(orderDetails[summary.id], summary)),
+    ];
+  }, [ordersQuery.data, orderDetails]);
+  const requests = useMemo(() => requestsQuery.data ?? [], [requestsQuery.data]);
+  const suppliers = useMemo<Supplier[]>(
+    () => catalogQuery.data?.suppliers ?? [],
+    [catalogQuery.data],
+  );
+  const items = useMemo<InventoryItem[]>(() => catalogQuery.data?.items ?? [], [catalogQuery.data]);
+  const products = useMemo<ReferenceProduct[]>(
+    () => catalogQuery.data?.products ?? [],
+    [catalogQuery.data],
+  );
+  const listRefreshing = ordersQuery.isFetching || catalogQuery.isFetching;
   const createPoMutation = useMutation({
     mutationFn: idempotentMutation<Record<string, unknown>, { id: string }>((body, idempotencyKey) =>
       apiFetch<{ id: string }>("procurement/purchase-orders", { method: "POST", idempotencyKey, body }),
@@ -791,7 +888,6 @@ export default function ProcurementClient() {
     router.replace(qs ? `/procurement?${qs}` : "/procurement");
   }, [router, searchParams]);
   const [catalogBusy, setCatalogBusy] = useState(false);
-  const [listRefreshing, setListRefreshing] = useState(false);
   const [approving, setApproving] = useState(false);
   const [receiveHydrating, setReceiveHydrating] = useState(false);
 
@@ -1034,63 +1130,36 @@ export default function ProcurementClient() {
     setConvertingId(null);
   }
 
-  async function reloadOrdersAndCatalog() {
-    setListRefreshing(true);
-    try {
-      const [s, poList, i, prod] = await Promise.all([
-        getSuppliers(),
-        apiFetch<{ items: PurchaseOrderSummary[] }>("procurement/purchase-orders", {
-          // Lines already selectinloaded server-side for status/line_count — embed them
-          // so receive tab needs no per-PO detail fan-out.
-          searchParams: { limit: "50", include_lines: "true" },
-        }),
-        getInventoryItems(),
-        getReferenceProducts(),
-      ]);
-      // List is header-only — do not N+1 detail GETs (trips Envoy public local rate limit).
-      // Preserve already-hydrated lines so mutation reloads do not flash / re-fetch everything.
-      setSuppliers(s);
-      setOrders((prev) => {
-        const byId = new Map(prev.map((row) => [row.id, row]));
-        return (poList.items ?? []).map((summary) => mergeSummaryOntoOrder(byId.get(summary.id), summary));
-      });
-      setItems(i);
-      setProducts(
-        prod.map((p) => ({
-          id: p.id,
-          code: p.code,
-          name: p.name,
-          item_class: p.item_class ?? "",
-          base_uom: p.base_uom,
-          is_active: p.is_active !== false,
-        })),
-      );
-    } finally {
-      setListRefreshing(false);
-    }
-  }
+  /** Mark order list + catalog reference data stale; active queries refetch (list is header-only, no N+1). */
+  const reloadOrdersAndCatalog = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ordersResource.all }),
+      queryClient.invalidateQueries({ queryKey: catalogResource.all }),
+    ]);
+  }, [queryClient, ordersResource, catalogResource]);
 
   const mergeOrderDetail = useCallback((detail: PurchaseOrderDetail) => {
-    setOrders((prev) => {
-      const hydrated = { ...detail, linesLoaded: true, lines: detail.lines ?? [] };
-      const idx = prev.findIndex((row) => row.id === detail.id);
-      if (idx < 0) return [hydrated, ...prev];
-      const next = prev.slice();
-      next[idx] = hydrated;
-      return next;
-    });
+    const hydrated = { ...detail, linesLoaded: true, lines: detail.lines ?? [] };
+    setOrderDetails((prev) => ({ ...prev, [detail.id]: hydrated }));
   }, []);
 
   const loadOrderDetail = useCallback(
     async (poId: string, opts?: { bypassCache?: boolean }): Promise<PurchaseOrderDetail | null> => {
-      const detail = await apiFetch<PurchaseOrderDetail>(`procurement/purchase-orders/${poId}`, {
-        bypassCache: opts?.bypassCache,
+      const bypassCache = Boolean(opts?.bypassCache);
+      const detail = await queryClient.fetchQuery({
+        queryKey: orderDetailKey(poId, bypassCache),
+        queryFn: ({ signal }) =>
+          apiFetch<PurchaseOrderDetail>(`procurement/purchase-orders/${poId}`, {
+            signal,
+            bypassCache,
+          }),
+        ...(bypassCache ? { staleTime: 0 } : {}),
       });
       const hydrated = { ...detail, linesLoaded: true, lines: detail.lines ?? [] };
       mergeOrderDetail(hydrated);
       return hydrated;
     },
-    [mergeOrderDetail],
+    [queryClient, orderDetailKey, mergeOrderDetail],
   );
 
   /** After a PO mutation: refresh list headers, then re-hydrate the affected order (bypass GET TTL). */
@@ -1126,47 +1195,23 @@ export default function ProcurementClient() {
     setConvertItemByLine(next);
   }
 
-  async function reloadRequests(filter: RequestFilter = requestFilter) {
-    if (filter === "closed") {
-      const batches = await Promise.all(
-        ["rejected", "cancelled", "converted"].map((status) =>
-          apiFetch<{ items: PurchaseRequest[] }>("purchase-requests", {
-            searchParams: { status, limit: "50" },
-          }),
-        ),
-      );
-      const merged = batches.flatMap((body) => body.items ?? []);
-      merged.sort((a, b) => a.id.localeCompare(b.id));
-      setRequests(merged);
-      return;
-    }
-    const body = await apiFetch<{ items: PurchaseRequest[] }>("purchase-requests", {
-      searchParams: { status: filter, limit: "50" },
-    });
-    setRequests(body.items ?? []);
-  }
+  const reloadRequests = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: requestsResource.all }),
+    [queryClient, requestsResource],
+  );
 
   async function reload() {
-    try {
-      const tasks: Promise<unknown>[] = [];
-      if (ordersEnabled || receiveEnabled) tasks.push(reloadOrdersAndCatalog());
-      if (requestsEnabled) tasks.push(reloadRequests());
-      await Promise.all(tasks);
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    await Promise.all([
+      ordersLoadEnabled ? reloadOrdersAndCatalog() : Promise.resolve(),
+      requestsEnabled ? reloadRequests() : Promise.resolve(),
+    ]);
   }
 
+  // Surface list / reference-data load failures (previously caught around the manual reloads).
   useEffect(() => {
-    void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when module flags settle
-  }, [requestsEnabled, ordersEnabled, receiveEnabled]);
-
-  useEffect(() => {
-    if (tab !== "requests") return;
-    void reloadRequests(requestFilter).catch((err) => setError(formatApiError(err)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filter-driven reload
-  }, [requestFilter, tab]);
+    const loadError = ordersQuery.error ?? catalogQuery.error ?? requestsQuery.error;
+    if (loadError) setError(formatApiError(loadError));
+  }, [ordersQuery.error, catalogQuery.error, requestsQuery.error]);
 
   // Deep-link: /procurement?tab=orders&po_id=<uuid> opens that order detail.
   useEffect(() => {
@@ -1182,25 +1227,32 @@ export default function ProcurementClient() {
   }, [searchParams, tab, router]);
 
   // Lazy-load lines (and pending staged products for draft receipt-backed POs) when the detail dialog opens.
+  const openCurrent = openOrderId ? orders.find((row) => row.id === openOrderId) : undefined;
+  const needsPendingProducts =
+    openCurrent?.status === "DRAFT" &&
+    isShaPoNumber(openCurrent.po_number) &&
+    openCurrent.pending_products === undefined;
+  const needsOpenDetail =
+    Boolean(openOrderId) && !(openCurrent?.linesLoaded && !needsPendingProducts);
+  const openDetailQuery = useQuery({
+    queryKey: orderDetailKey(openOrderId ?? "", needsPendingProducts),
+    queryFn: ({ signal }) =>
+      apiFetch<PurchaseOrderDetail>(`procurement/purchase-orders/${openOrderId}`, {
+        signal,
+        bypassCache: needsPendingProducts,
+      }),
+    enabled: needsOpenDetail,
+  });
+  const openDetailData = openDetailQuery.data;
+  const openDetailError = openDetailQuery.error;
   useEffect(() => {
-    if (!openOrderId) return;
-    const current = orders.find((row) => row.id === openOrderId);
-    const needsPendingProducts =
-      current?.status === "DRAFT" &&
-      isShaPoNumber(current.po_number) &&
-      current.pending_products === undefined;
-    if (current?.linesLoaded && !needsPendingProducts) return;
-    let cancelled = false;
-    void loadOrderDetail(openOrderId, { bypassCache: needsPendingProducts }).catch((err) => {
-      if (!cancelled) {
-        setError(formatApiError(err));
-        setOpenOrderId(null);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [openOrderId, orders, loadOrderDetail]);
+    if (openDetailData) mergeOrderDetail(openDetailData);
+  }, [openDetailData, mergeOrderDetail]);
+  useEffect(() => {
+    if (!openDetailError) return;
+    setError(formatApiError(openDetailError));
+    setOpenOrderId(null);
+  }, [openDetailError]);
 
   // List embeds lines (include_lines); keep a tiny fallback pool if a row somehow lacks them.
   useEffect(() => {
@@ -1357,7 +1409,7 @@ export default function ProcurementClient() {
       setMessage(p.requestCreated);
       setRequestsMode("browse");
       setRequestFilter("draft");
-      await reloadRequests("draft");
+      await reloadRequests();
     } catch (err) {
       setError(formatApiError(err));
     }

@@ -124,7 +124,7 @@ function metricAtPeriod(
         ? point.received
         : key === "consumed"
           ? point.consumed
-          : point.consumption_purchase_ratio;
+          : (point.consumption_purchase_ratio ?? point.ratio);
   if (raw == null || raw === "") return null;
   const band =
     key === "ordered"
@@ -133,7 +133,7 @@ function metricAtPeriod(
         ? point.received_band
         : key === "consumed"
           ? point.consumed_band
-          : point.consumption_purchase_ratio_band;
+          : (point.consumption_purchase_ratio_band ?? point.ratio_band);
   const value = Number(raw) || 0;
   return {
     current: raw,
@@ -1731,7 +1731,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                 }
                 if (col.id === "consumption_purchase_ratio") {
                   const focusedMetric = focusPeriod != null ? metricAtPeriod(row, "consumption_purchase_ratio", focusPeriod) : null;
-                  const ratioMetric = focusedMetric ?? row.consumption_purchase_ratio;
+                  const ratioMetric = focusedMetric ?? row.consumption_purchase_ratio ?? row.ratio ?? undefined;
                   return ratioMetric ? renderMetric(ratioMetric, t.feedStorage.ratioUnitless) : <span className="text-ink-muted">{focusPeriod ? tt.tableFocusNoSample : "—"}</span>;
                 }
                 return null;

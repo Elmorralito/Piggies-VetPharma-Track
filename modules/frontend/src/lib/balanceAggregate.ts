@@ -59,7 +59,10 @@ function bandSum(bands: Array<ChartMetricBand | undefined>, prices: number[]): C
 }
 
 function trackedFrom(points: ChartPoint[], metric: Metric): TrackedMetric {
-  const history = points.map((point) => ({ period_start: point.period_start, quantity: point[metric] }));
+  const history = points.map((point) => ({
+    period_start: point.period_start,
+    quantity: point[metric] ?? "0",
+  }));
   return {
     current: points[points.length - 1]?.[metric] ?? "0",
     baseline: null,
