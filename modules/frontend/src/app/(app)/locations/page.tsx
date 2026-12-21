@@ -2,7 +2,10 @@
 
 
 import { Select } from "@/components/Select";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { CustomCodeField } from "@/components/CustomCodeField";
@@ -17,7 +20,7 @@ import {
 import { ChevronDownIcon } from "@/components/icons/NavIcons";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { type CustomCodeEntity, saveCustomCode } from "@/lib/customCodes";
 import { locationLabel } from "@/lib/locationLabel";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
@@ -30,24 +33,62 @@ import type {
 
 import { LocationTreePanel } from "./LocationTreePanel";
 
+const EMPTY_SITES: SiteNode[] = [];
+const EMPTY_STAGES: ProductionStage[] = [];
+const EMPTY_UOM_UNITS: { code: string; name: string; type_code: string }[] = [];
+
 export default function LocationsPage() {
   const t = useMessages();
   const { locale } = useLocale();
-  const { settings, refreshSites } = useSelectedBin();
+  const { auth, settings, refreshSites } = useSelectedBin();
+  const queryClient = useQueryClient();
+  const queryKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const locationsResource = useMemo(() => queryKeys.resource("locations"), [queryKeys]);
   const advanced = settings.pen_bin_hierarchy_enabled;
-  const [sites, setSites] = useState<SiteNode[]>([]);
-  const [stages, setStages] = useState<ProductionStage[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const [actionError, setActionError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [barnSiteId, setBarnSiteId] = useState("");
   const [penBarnId, setPenBarnId] = useState("");
   const [binPenId, setBinPenId] = useState("");
   const [createBinKind, setCreateBinKind] = useState<BinStorageKind>("general");
   const [siteCountryCode, setSiteCountryCode] = useState("");
-  const [uomUnits, setUomUnits] = useState<{ code: string; name: string; type_code: string }[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [createPreferenceSet, setCreatePreferenceSet] = useState(false);
-  const [treeReady, setTreeReady] = useState(false);
+
+  const locationsQuery = useQuery({
+    queryKey: useMemo(() => locationsResource.list(), [locationsResource]),
+    queryFn: async () => {
+      const [tree, stageData, uomData] = await Promise.all([
+        apiFetch<LocationTree>("locations/tree", {
+          searchParams: { include_inactive: "true" },
+        }),
+        apiFetch<{ items: ProductionStage[] }>("production-stages"),
+        apiFetch<{ items: { code: string; name: string; type_code: string }[] }>("uom/units").catch(
+          () => ({ items: [] }),
+        ),
+      ]);
+      return {
+        sites: tree.sites ?? [],
+        stages: stageData.items ?? [],
+        uomUnits: uomData.items ?? [],
+      };
+    },
+  });
+
+  const sites = locationsQuery.data?.sites ?? EMPTY_SITES;
+  const stages = locationsQuery.data?.stages ?? EMPTY_STAGES;
+  const uomUnits = locationsQuery.data?.uomUnits ?? EMPTY_UOM_UNITS;
+  const treeReady = locationsQuery.isFetched;
+  const error =
+    actionError ?? (locationsQuery.error ? formatApiError(locationsQuery.error) : null);
+
+  const reload = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: locationsResource.all });
+    await refreshSites().catch(() => undefined);
+  }, [locationsResource.all, queryClient, refreshSites]);
 
   const siteTimezones = useMemo(
     () => timezonesForCountry(siteCountryCode),
@@ -81,70 +122,114 @@ export default function LocationsPage() {
     [activeBarns],
   );
 
-  async function reload() {
-    const [tree, stageData, uomData] = await Promise.all([
-      apiFetch<LocationTree>("locations/tree", {
-        searchParams: { include_inactive: "true" },
-      }),
-      apiFetch<{ items: ProductionStage[] }>("production-stages"),
-      apiFetch<{ items: { code: string; name: string; type_code: string }[] }>("uom/units").catch(
-        () => ({ items: [] }),
-      ),
-    ]);
-    setSites(tree.sites ?? []);
-    setStages(stageData.items ?? []);
-    setUomUnits(uomData.items ?? []);
-    await refreshSites().catch(() => undefined);
-  }
-
-  useEffect(() => {
-    void reload()
-      .then(() => setTreeReady(true))
-      .catch((err) => {
-        setTreeReady(true);
-        setError(formatApiError(err));
-      });
-  }, []);
-
   useEffect(() => {
     if (!treeReady || createPreferenceSet) return;
     setShowCreate(sites.length === 0);
   }, [treeReady, sites.length, createPreferenceSet]);
 
-  async function createSite(event: FormEvent<HTMLFormElement>) {
+  const createSiteMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { formEl: HTMLFormElement; customCode: string; body: Record<string, unknown> },
+      { id: string }
+    >(async ({ customCode, body }, idempotencyKey) => {
+      const created = await apiFetch<{ id: string }>("locations/sites", {
+        method: "POST",
+        idempotencyKey,
+        body,
+      });
+      if (customCode) await saveCustomCode("site", created.id, customCode);
+      return created;
+    }),
+    onSuccess: (_, { formEl }) => {
+      setMessage(t.locations.siteCreated);
+      formEl.reset();
+      setSiteCountryCode("");
+      void reload();
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  const createBarnMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { formEl: HTMLFormElement; customCode: string; body: Record<string, unknown> },
+      { id: string }
+    >(async ({ customCode, body }, idempotencyKey) => {
+      const created = await apiFetch<{ id: string }>("locations/barns", {
+        method: "POST",
+        idempotencyKey,
+        body,
+      });
+      if (customCode) await saveCustomCode("barn", created.id, customCode);
+      return created;
+    }),
+    onSuccess: (_, { formEl }) => {
+      setMessage(
+        advanced ? t.locations.barnCreatedAdvanced : t.locations.barnCreated,
+      );
+      formEl.reset();
+      setBarnSiteId("");
+      void reload();
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  const createChildMutation = useMutation({
+    mutationFn: idempotentMutation<
+      {
+        formEl: HTMLFormElement;
+        kind: "pens" | "bins";
+        customCode: string;
+        body: Record<string, string | null>;
+      },
+      { id: string }
+    >(async ({ kind, customCode, body }, idempotencyKey) => {
+      const created = await apiFetch<{ id: string }>(`locations/${kind}`, {
+        method: "POST",
+        idempotencyKey,
+        body,
+      });
+      const entity: CustomCodeEntity = kind === "pens" ? "pen" : "bin";
+      if (customCode) await saveCustomCode(entity, created.id, customCode);
+      return created;
+    }),
+    onSuccess: (_, { formEl, kind }) => {
+      setMessage(kind === "pens" ? t.locations.penCreated : t.locations.binCreated);
+      formEl.reset();
+      if (kind === "pens") setPenBarnId("");
+      if (kind === "bins") {
+        setBinPenId("");
+        setCreateBinKind("general");
+      }
+      void reload();
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  function createSite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    setActionError(null);
     setMessage(null);
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const name = String(form.get("name")).trim();
     const stageId = String(form.get("production_stage_id") || "").trim();
     const customCode = String(form.get("custom_code") || "").trim();
-    try {
-      const created = await apiFetch<{ id: string }>("locations/sites", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          name,
-          timezone: String(form.get("timezone") || "UTC"),
-          country_code: String(form.get("country_code") || "").trim().toUpperCase() || null,
-          production_stage_id: stageId || null,
-          feed_storage_mode: (String(form.get("feed_storage_mode") || "both") as FeedStorageMode),
-        },
-      });
-      if (customCode) await saveCustomCode("site", created.id, customCode);
-      setMessage(t.locations.siteCreated);
-      formEl.reset();
-      setSiteCountryCode("");
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    createSiteMutation.mutate({
+      formEl,
+      customCode,
+      body: {
+        name,
+        timezone: String(form.get("timezone") || "UTC"),
+        country_code: String(form.get("country_code") || "").trim().toUpperCase() || null,
+        production_stage_id: stageId || null,
+        feed_storage_mode: (String(form.get("feed_storage_mode") || "both") as FeedStorageMode),
+      },
+    });
   }
 
-  async function createBarn(event: FormEvent<HTMLFormElement>) {
+  function createBarn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    setActionError(null);
     setMessage(null);
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
@@ -152,35 +237,24 @@ export default function LocationsPage() {
     const stageId = String(form.get("production_stage_id") || "").trim();
     const customCode = String(form.get("custom_code") || "").trim();
     const modeRaw = String(form.get("feed_storage_mode") || "").trim();
-    try {
-      const created = await apiFetch<{ id: string }>("locations/barns", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          site_id: String(form.get("parent_id")),
-          name,
-          production_stage_id: stageId || null,
-          feed_storage_mode: modeRaw ? (modeRaw as FeedStorageMode) : null,
-        },
-      });
-      if (customCode) await saveCustomCode("barn", created.id, customCode);
-      setMessage(
-        advanced ? t.locations.barnCreatedAdvanced : t.locations.barnCreated,
-      );
-      formEl.reset();
-      setBarnSiteId("");
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    createBarnMutation.mutate({
+      formEl,
+      customCode,
+      body: {
+        site_id: String(form.get("parent_id")),
+        name,
+        production_stage_id: stageId || null,
+        feed_storage_mode: modeRaw ? (modeRaw as FeedStorageMode) : null,
+      },
+    });
   }
 
-  async function createChild(
+  function createChild(
     event: FormEvent<HTMLFormElement>,
     kind: "pens" | "bins",
   ) {
     event.preventDefault();
-    setError(null);
+    setActionError(null);
     setMessage(null);
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
@@ -200,25 +274,7 @@ export default function LocationsPage() {
       if (capQty) body.capacity_quantity = capQty;
       if (capUom) body.capacity_uom = capUom;
     }
-    try {
-      const created = await apiFetch<{ id: string }>(`locations/${kind}`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
-      const entity: CustomCodeEntity = kind === "pens" ? "pen" : "bin";
-      if (customCode) await saveCustomCode(entity, created.id, customCode);
-      setMessage(kind === "pens" ? t.locations.penCreated : t.locations.binCreated);
-      formEl.reset();
-      if (kind === "pens") setPenBarnId("");
-      if (kind === "bins") {
-        setBinPenId("");
-        setCreateBinKind("general");
-      }
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    createChildMutation.mutate({ formEl, kind, customCode, body });
   }
 
   return (
@@ -245,10 +301,10 @@ export default function LocationsPage() {
         onReload={reload}
         onError={(err) => {
           setMessage(null);
-          setError(err);
+          setActionError(err);
         }}
         onMessage={(msg) => {
-          setError(null);
+          setActionError(null);
           setMessage(msg);
         }}
       />
@@ -338,7 +394,11 @@ export default function LocationsPage() {
           </Select>
         </FormField>
         <CustomCodeField />
-        <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
+        <button
+          type="submit"
+          disabled={createSiteMutation.isPending}
+          className="vp-btn-primary px-3 py-2 h-[42px] disabled:opacity-50"
+        >
           {t.locations.createSite}
         </button>
       </form>
@@ -391,7 +451,11 @@ export default function LocationsPage() {
           </Select>
         </FormField>
         <CustomCodeField />
-        <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
+        <button
+          type="submit"
+          disabled={createBarnMutation.isPending}
+          className="vp-btn-primary px-3 py-2 h-[42px] disabled:opacity-50"
+        >
           {t.locations.createBarn}
         </button>
       </form>
@@ -476,7 +540,11 @@ export default function LocationsPage() {
                 </FormField>
               </>
             ) : null}
-            <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
+            <button
+              type="submit"
+              disabled={createChildMutation.isPending}
+              className="vp-btn-primary px-3 py-2 h-[42px] disabled:opacity-50"
+            >
               {t.locations.createPen}
             </button>
           </form>
@@ -558,7 +626,11 @@ export default function LocationsPage() {
                 </FormField>
               </>
             ) : null}
-            <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
+            <button
+              type="submit"
+              disabled={createChildMutation.isPending}
+              className="vp-btn-primary px-3 py-2 h-[42px] disabled:opacity-50"
+            >
               {t.locations.createBin}
             </button>
           </form>
