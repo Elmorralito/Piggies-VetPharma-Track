@@ -2,9 +2,10 @@
 
 
 import { Select } from "@/components/Select";
+import { createQueryKeys } from "@papita/web-core";
 import { idempotentMutation } from "@papita/web-data";
-import { useMutation } from "@tanstack/react-query";
-import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -88,36 +89,48 @@ export default function PurchaseOrderCorrectionPanel({
   });
   // A ref, not state: two submits in one render cycle would each get a fresh key and post twice.
   const submitLock = useRef(false);
-  const { sites } = useSelectedBin();
+  const { auth, sites } = useSelectedBin();
+  const queryClient = useQueryClient();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [result, setResult] = useState<CorrectionResult | null>(null);
   const [query, setQuery] = useState(() => initialQuery.trim());
-  const [hits, setHits] = useState<PoHit[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState(() => initialQuery.trim());
   const [selected, setSelected] = useState<PoHit | null>(null);
   const [reason, setReason] = useState("");
   const [siteId, setSiteId] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");
   const [invoiceRef, setInvoiceRef] = useState("");
-  const [suppliers, setSuppliers] = useState<{ id: string; code: string; name: string; is_active?: boolean }[]>([]);
-  const [catalogItems, setCatalogItems] = useState<InventoryItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [lines, setLines] = useState<PoLine[]>([]);
   const [lineDrafts, setLineDrafts] = useState<Record<string, PoLine>>({});
   const [lineCancelFlags, setLineCancelFlags] = useState<Record<string, boolean>>({});
   const [lineSaving, setLineSaving] = useState<string | null>(null);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
 
+  const referenceQuery = useQuery({
+    queryKey: keys.resource("ledger-po-reference").list(),
+    queryFn: async () => {
+      const [supplierRows, itemRows] = await Promise.all([getSuppliers(), getInventoryItems()]);
+      return { suppliers: supplierRows, items: itemRows };
+    },
+  });
+  const suppliers = useMemo(
+    () => referenceQuery.data?.suppliers ?? [],
+    [referenceQuery.data?.suppliers],
+  );
+  const catalogItems = useMemo(
+    () => (referenceQuery.data?.items ?? []) as InventoryItem[],
+    [referenceQuery.data?.items],
+  );
+
   const editableSites = sites.filter((site) => site.is_active !== false);
   const isSoftDeleted = Boolean(selected?.cancelled_at);
   const editableSuppliers = suppliers.filter((s) => s.is_active !== false);
   const activeItems = catalogItems.filter((item) => item.is_active !== false);
-
-  useEffect(() => {
-    void getSuppliers().then(setSuppliers).catch(() => undefined);
-    void getInventoryItems().then(setCatalogItems).catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     const seed = initialQuery.trim();
@@ -127,73 +140,76 @@ export default function PurchaseOrderCorrectionPanel({
   }, [initialQuery]);
 
   useEffect(() => {
+    const handle = window.setTimeout(() => setDebouncedQuery(query.trim()), 280);
+    return () => window.clearTimeout(handle);
+  }, [query]);
+
+  const skipPoSearch = Boolean(
+    selected &&
+      (debouncedQuery === selected.purchase_order_id || debouncedQuery === selected.po_number),
+  );
+  const poSearchQuery = useQuery({
+    queryKey: [...keys.resource("ledger-purchase-orders").list(), debouncedQuery],
+    enabled: debouncedQuery.length >= 2 && !skipPoSearch && !selected,
+    queryFn: ({ signal }) =>
+      apiFetch<{ items: PoHit[] }>("ledger/purchase-orders", {
+        searchParams: { q: debouncedQuery, limit: "20" },
+        signal,
+      }),
+  });
+  const hits = selected || debouncedQuery.length < 2 ? [] : (poSearchQuery.data?.items ?? []);
+  const searching = poSearchQuery.isFetching;
+  useEffect(() => {
+    if (!poSearchQuery.error) return;
+    setError(formatApiError(poSearchQuery.error));
+  }, [poSearchQuery.error]);
+  useEffect(() => {
+    if (poSearchQuery.isSuccess) setError(null);
+  }, [poSearchQuery.isSuccess, poSearchQuery.dataUpdatedAt]);
+
+  const poLinesQuery = useQuery({
+    queryKey: keys.resource("ledger-purchase-order-lines").detail(selected?.purchase_order_id ?? ""),
+    enabled: Boolean(selected?.purchase_order_id),
+    queryFn: async () => {
+      const body = await apiFetch<{ items: PoLine[] }>(
+        `ledger/purchase-orders/${selected!.purchase_order_id}/lines`,
+      );
+      return body.items ?? [];
+    },
+  });
+  const lines = useMemo(() => poLinesQuery.data ?? [], [poLinesQuery.data]);
+
+  useEffect(() => {
     if (!selected) return;
     setSiteId(selected.destination_site_id);
     setSupplierId(selected.supplier_id);
     setInvoiceDate(selected.invoice_date ?? "");
     setInvoiceRef(selected.supplier_invoice_ref ?? "");
-    void (async () => {
-      try {
-        const body = await apiFetch<{ items: PoLine[] }>(
-          `ledger/purchase-orders/${selected.purchase_order_id}/lines`,
-        );
-        const items = body.items ?? [];
-        setLines(items);
-        const draft: Record<string, PoLine> = {};
-        for (const line of items) draft[line.line_id] = { ...line };
-        setLineDrafts(draft);
-        setLineCancelFlags({});
-      } catch {
-        setLines([]);
-        setLineDrafts({});
-        setLineCancelFlags({});
-      }
-    })();
   }, [selected]);
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setHits([]);
-      setSearching(false);
+    if (!selected) {
+      setLineDrafts({});
+      setLineCancelFlags({});
       return;
     }
-    if (selected && (trimmed === selected.purchase_order_id || trimmed === selected.po_number)) {
-      return;
-    }
-    const handle = window.setTimeout(() => {
-      void (async () => {
-        setSearching(true);
-        try {
-          const data = await apiFetch<{ items: PoHit[] }>("ledger/purchase-orders", {
-            searchParams: { q: trimmed, limit: "20" },
-          });
-          setHits(data.items ?? []);
-          setError(null);
-        } catch (err) {
-          setHits([]);
-          setError(formatApiError(err));
-        } finally {
-          setSearching(false);
-        }
-      })();
-    }, 280);
-    return () => window.clearTimeout(handle);
-  }, [query, selected]);
+    if (!poLinesQuery.data) return;
+    const draft: Record<string, PoLine> = {};
+    for (const line of poLinesQuery.data) draft[line.line_id] = { ...line };
+    setLineDrafts(draft);
+    setLineCancelFlags({});
+  }, [selected, poLinesQuery.data]);
 
   function pickHit(hit: PoHit) {
     setSelected(hit);
     setQuery(hit.receipt_backed ? hit.po_number.slice(0, 16) + "…" : hit.po_number);
-    setHits([]);
     searchRef.current?.blur();
   }
 
   function clearSelection() {
     setSelected(null);
     setQuery("");
-    setHits([]);
     setReason("");
-    setLines([]);
     setLineDrafts({});
     setLineCancelFlags({});
     searchRef.current?.focus();
@@ -229,7 +245,10 @@ export default function PurchaseOrderCorrectionPanel({
         `ledger/purchase-orders/${selected.purchase_order_id}/lines`,
       );
       const items = refreshed.items ?? [];
-      setLines(items);
+      queryClient.setQueryData(
+        keys.resource("ledger-purchase-order-lines").detail(selected.purchase_order_id),
+        items,
+      );
       const nextDraft: Record<string, PoLine> = {};
       for (const line of items) nextDraft[line.line_id] = { ...line };
       setLineDrafts(nextDraft);
@@ -283,7 +302,10 @@ export default function PurchaseOrderCorrectionPanel({
         `ledger/purchase-orders/${selected.purchase_order_id}/lines`,
       );
       const items = refreshed.items ?? [];
-      setLines(items);
+      queryClient.setQueryData(
+        keys.resource("ledger-purchase-order-lines").detail(selected.purchase_order_id),
+        items,
+      );
       const nextDraft: Record<string, PoLine> = {};
       for (const line of items) nextDraft[line.line_id] = { ...line };
       setLineDrafts(nextDraft);

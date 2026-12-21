@@ -4,8 +4,9 @@
 import { Select } from "@/components/Select";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { createQueryKeys } from "@papita/web-core";
 import { idempotentMutation } from "@papita/web-data";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   FormEvent,
   Fragment,
@@ -268,6 +269,10 @@ export default function CatalogClient() {
   const tablePrefsLabels = t.tablePrefs;
   const tablePaginationLabels = t.tablePagination;
   const { auth } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab = resolveTab(searchParams.get("tab"));
@@ -277,7 +282,22 @@ export default function CatalogClient() {
   const tagFilter = (searchParams.get("tag") ?? "").trim().toLowerCase();
   const deferredQuery = useDeferredValue(query);
   const queryNorm = deferredQuery.trim().toLowerCase();
-  const [tenantTags, setTenantTags] = useState<string[]>([]);
+  const stagesQuery = useQuery({
+    queryKey: keys.resource("production-stages").list(),
+    queryFn: async () => {
+      const data = await apiFetch<{ items: ProductionStage[] }>("production-stages");
+      return data.items ?? [];
+    },
+  });
+  const tagsQuery = useQuery({
+    queryKey: keys.resource("product-tags").list(),
+    queryFn: async () => {
+      const data = await apiFetch<{ tags: string[] }>("products/tags");
+      return data.tags ?? [];
+    },
+  });
+  const stages = useMemo(() => stagesQuery.data ?? [], [stagesQuery.data]);
+  const tenantTags = useMemo(() => tagsQuery.data ?? [], [tagsQuery.data]);
 
   const productColumns = useMemo<TableColumnDef[]>(
     () => [
@@ -352,9 +372,11 @@ export default function CatalogClient() {
   const [detailExtras, setDetailExtras] = useState<Record<string, ReferenceProduct>>({});
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [units, setUnits] = useState<{ code: string; name: string; type_code: string }[]>([]);
-  const [stages, setStages] = useState<ProductionStage[]>([]);
   const [createFormResetKey, setCreateFormResetKey] = useState(0);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  useEffect(() => {
+    if (stagesQuery.error) setError(formatApiError(stagesQuery.error));
+  }, [stagesQuery.error]);
   const [message, setMessage] = useState<string | null>(null);
   const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
   const registrationRef = useRef<HTMLDivElement | null>(null);
@@ -736,20 +758,9 @@ export default function CatalogClient() {
     setUnits(data.items ?? []);
   }
 
-  async function reloadStages() {
-    const data = await apiFetch<{ items: ProductionStage[] }>("production-stages");
-    setStages(data.items ?? []);
-  }
-
   async function reloadTenantTags() {
-    const data = await apiFetch<{ tags: string[] }>("products/tags");
-    setTenantTags(data.tags ?? []);
+    await tagsQuery.refetch();
   }
-
-  useEffect(() => {
-    void reloadStages().catch((err) => setError(formatApiError(err)));
-    void reloadTenantTags().catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     setSearchDraft(query);

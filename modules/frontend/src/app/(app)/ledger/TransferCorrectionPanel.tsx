@@ -2,9 +2,10 @@
 
 
 import { Select } from "@/components/Select";
+import { createQueryKeys } from "@papita/web-core";
 import { idempotentMutation } from "@papita/web-data";
-import { useMutation } from "@tanstack/react-query";
-import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -45,14 +46,17 @@ function toDatetimeLocalValue(iso: string | null | undefined): string {
 export default function TransferCorrectionPanel() {
   const t = useMessages();
   const lg = t.ledger;
-  const { sites, settings } = useSelectedBin();
+  const { auth, sites, settings } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const listboxId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [result, setResult] = useState<{ correction_id: string; fields_changed: string[] } | null>(null);
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<TransferHit[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selected, setSelected] = useState<TransferHit | null>(null);
   const [reason, setReason] = useState("");
   const [destBinId, setDestBinId] = useState("");
@@ -105,31 +109,32 @@ export default function TransferCorrectionPanel() {
   }, [selected]);
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setHits([]);
-      return;
-    }
-    if (selected && trimmed === selected.transfer_id) return;
-    const handle = window.setTimeout(() => {
-      void (async () => {
-        setSearching(true);
-        try {
-          const data = await apiFetch<{ items: TransferHit[] }>("ledger/transfers", {
-            searchParams: { q: trimmed, limit: "20" },
-          });
-          setHits(data.items ?? []);
-          setError(null);
-        } catch (err) {
-          setHits([]);
-          setError(formatApiError(err));
-        } finally {
-          setSearching(false);
-        }
-      })();
-    }, 280);
+    const handle = window.setTimeout(() => setDebouncedQuery(query.trim()), 280);
     return () => window.clearTimeout(handle);
-  }, [query, selected]);
+  }, [query]);
+
+  const skipTransferSearch = Boolean(selected && debouncedQuery === selected.transfer_id);
+  const transferSearchQuery = useQuery({
+    queryKey: [...keys.resource("ledger-transfers").list(), debouncedQuery],
+    enabled: debouncedQuery.length >= 2 && !skipTransferSearch,
+    queryFn: ({ signal }) =>
+      apiFetch<{ items: TransferHit[] }>("ledger/transfers", {
+        searchParams: { q: debouncedQuery, limit: "20" },
+        signal,
+      }),
+  });
+  const hits =
+    selected || debouncedQuery.length < 2 || skipTransferSearch
+      ? []
+      : (transferSearchQuery.data?.items ?? []);
+  const searching = transferSearchQuery.isFetching;
+  useEffect(() => {
+    if (!transferSearchQuery.error) return;
+    setError(formatApiError(transferSearchQuery.error));
+  }, [transferSearchQuery.error]);
+  useEffect(() => {
+    if (transferSearchQuery.isSuccess) setError(null);
+  }, [transferSearchQuery.isSuccess, transferSearchQuery.dataUpdatedAt]);
 
   if (!settings.transfers_module_enabled) {
     return (
@@ -226,7 +231,6 @@ export default function TransferCorrectionPanel() {
                     onClick={() => {
                       setSelected(hit);
                       setQuery(hit.transfer_id.slice(0, 8) + "…");
-                      setHits([]);
                     }}
                   >
                     <span className="font-medium">

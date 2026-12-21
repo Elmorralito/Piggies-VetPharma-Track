@@ -4,8 +4,9 @@
 import { Select } from "@/components/Select";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { createQueryKeys } from "@papita/web-core";
 import { idempotentMutation } from "@papita/web-data";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -171,10 +172,14 @@ function OrderDetail({
 }) {
   const t = useMessages();
   const { locale } = useLocale();
+  const { auth } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const p = t.procurement;
   const c = t.common;
   const status = p.poStatus[po.status] ?? po.status;
-  const [review, setReview] = useState<ReceiptReview | null>(null);
   const [siteDraft, setSiteDraft] = useState(po.destination_site_id);
   const [changingSite, setChangingSite] = useState(false);
   const lineCount = po.lines.length;
@@ -182,20 +187,13 @@ function OrderDetail({
     setSiteDraft(po.destination_site_id);
   }, [po.id, po.destination_site_id]);
   const editableSites = sites.filter((site) => site.is_active !== false);
-  useEffect(() => {
-    if (!receiptBacked) return;
-    let cancelled = false;
-    apiFetch<ReceiptReview>(`procurement/purchase-orders/${po.id}/receipt-review`)
-      .then((body) => {
-        if (!cancelled) setReview(body);
-      })
-      .catch(() => {
-        if (!cancelled) setReview(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [po.id, lineCount, receiptBacked]);
+  const reviewQuery = useQuery({
+    queryKey: [...keys.resource("procurement-receipt-review").detail(po.id), lineCount],
+    enabled: receiptBacked,
+    queryFn: () => apiFetch<ReceiptReview>(`procurement/purchase-orders/${po.id}/receipt-review`),
+    retry: false,
+  });
+  const review = receiptBacked ? (reviewQuery.data ?? null) : null;
   const hasPendingCatalog =
     review?.lines.some((line) => line.reason === "unmatched" && line.unit_cost) ?? false;
   const orderValues = sumLineValues(po.lines);

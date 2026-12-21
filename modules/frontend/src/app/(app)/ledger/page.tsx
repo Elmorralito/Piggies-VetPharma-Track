@@ -1,8 +1,9 @@
 "use client";
 
+import { createQueryKeys } from "@papita/web-core";
 import { idempotentMutation } from "@papita/web-data";
-import { useMutation } from "@tanstack/react-query";
-import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -53,7 +54,11 @@ export default function LedgerCorrectionsPage() {
   const t = useMessages();
   const { locale } = useLocale();
   const lg = t.ledger;
-  const { settings } = useSelectedBin();
+  const { auth, settings } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const listboxId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const correctionMutation = useMutation({
@@ -67,8 +72,7 @@ export default function LedgerCorrectionsPage() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [result, setResult] = useState<CorrectionResult | null>(null);
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<LedgerSearchHit[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selected, setSelected] = useState<LedgerSearchHit | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [manualTxnId, setManualTxnId] = useState("");
@@ -118,36 +122,35 @@ export default function LedgerCorrectionsPage() {
   }, []);
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setHits([]);
-      setSearching(false);
-      return;
-    }
-    if (selected && trimmed === selected.transaction_id) {
-      return;
-    }
-
-    const handle = window.setTimeout(() => {
-      void (async () => {
-        setSearching(true);
-        try {
-          const data = await apiFetch<{ items: LedgerSearchHit[] }>("ledger/transactions", {
-            searchParams: { q: trimmed, limit: "20" },
-          });
-          setHits(data.items ?? []);
-          setError(null);
-        } catch (err) {
-          setHits([]);
-          setError(formatApiError(err));
-        } finally {
-          setSearching(false);
-        }
-      })();
-    }, 280);
-
+    const handle = window.setTimeout(() => setDebouncedQuery(query.trim()), 280);
     return () => window.clearTimeout(handle);
-  }, [query, selected]);
+  }, [query]);
+
+  const skipTxnSearch = Boolean(selected && debouncedQuery === selected.transaction_id);
+  const txnSearchQuery = useQuery({
+    queryKey: [...keys.resource("ledger-transactions").list(), debouncedQuery],
+    enabled: debouncedQuery.length >= 2 && !skipTxnSearch,
+    queryFn: ({ signal }) =>
+      apiFetch<{ items: LedgerSearchHit[] }>("ledger/transactions", {
+        searchParams: { q: debouncedQuery, limit: "20" },
+        signal,
+      }),
+  });
+  // Keep remapped review hits open after catalog redirect; otherwise collapse on pick.
+  const hits =
+    debouncedQuery.length < 2
+      ? []
+      : skipTxnSearch && !repointNotice
+        ? []
+        : (txnSearchQuery.data?.items ?? []);
+  const searching = txnSearchQuery.isFetching;
+  useEffect(() => {
+    if (!txnSearchQuery.error) return;
+    setError(formatApiError(txnSearchQuery.error));
+  }, [txnSearchQuery.error]);
+  useEffect(() => {
+    if (txnSearchQuery.isSuccess) setError(null);
+  }, [txnSearchQuery.isSuccess, txnSearchQuery.dataUpdatedAt]);
 
   if (!settings.ledger_module_enabled) {
     return (
@@ -161,8 +164,6 @@ export default function LedgerCorrectionsPage() {
     if (hit.already_corrected) return;
     setSelected(hit);
     setQuery(hit.transaction_id);
-    // Keep remapped review list open after catalog redirect; otherwise collapse combobox.
-    if (!repointNotice) setHits([]);
     setManualTxnId("");
     setShowAdvanced(false);
   }
@@ -170,7 +171,6 @@ export default function LedgerCorrectionsPage() {
   function clearSelection() {
     setSelected(null);
     setQuery("");
-    setHits([]);
     setManualTxnId("");
     searchRef.current?.focus();
   }
