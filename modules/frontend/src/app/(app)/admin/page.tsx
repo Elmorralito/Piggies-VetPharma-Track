@@ -308,6 +308,13 @@ function formatApiVersion(raw: string): string {
   return /^v\d/i.test(value) ? value : `v${value}`;
 }
 
+const DEFAULT_MASS_UNITS: readonly { code: string; name: string }[] = [
+  { code: "kg", name: "Kilogram" },
+  { code: "g", name: "Gram" },
+  { code: "lb", name: "Pound" },
+  { code: "ton", name: "Metric ton" },
+];
+
 export default function AdminConsolePage() {
   const { auth, settings, refreshSettings } = useSelectedBin();
   const t = useMessages();
@@ -427,12 +434,7 @@ export default function AdminConsolePage() {
   const massUnits =
     massUnitsQuery.data && massUnitsQuery.data.length > 0
       ? massUnitsQuery.data
-      : [
-          { code: "kg", name: "Kilogram" },
-          { code: "g", name: "Gram" },
-          { code: "lb", name: "Pound" },
-          { code: "ton", name: "Metric ton" },
-        ];
+      : DEFAULT_MASS_UNITS;
   const pendingAccessRequests = accessRequestsQuery.data?.length ?? 0;
   const platform = platformQuery.isError
     ? ("unavailable" as const)

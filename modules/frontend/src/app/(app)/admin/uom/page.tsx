@@ -444,7 +444,7 @@ export default function AdminUomPage() {
                     ) : null}
                   </div>
                   <NodeActions
-                    busy={false}
+                    busy={mutating}
                     isActive={type.is_active}
                     editing={rowEditing}
                     editLabel={a.uomEditLabels}
@@ -475,7 +475,7 @@ export default function AdminUomPage() {
                     <div className="flex flex-wrap gap-2 sm:col-span-2">
                       <button
                         type="button"
-                        disabled={!editName.trim()}
+                        disabled={mutating || !editName.trim()}
                         className="vp-btn-primary px-3 py-2.5 w-full sm:w-fit min-h-11 disabled:opacity-60"
                         onClick={() => void saveLabels()}
                       >
@@ -523,7 +523,7 @@ export default function AdminUomPage() {
                     ) : null}
                   </div>
                   <NodeActions
-                    busy={false}
+                    busy={mutating}
                     isActive={unit.is_active}
                     editing={rowEditing}
                     editLabel={a.uomEditLabels}
@@ -554,7 +554,7 @@ export default function AdminUomPage() {
                     <div className="flex flex-wrap gap-2 sm:col-span-2">
                       <button
                         type="button"
-                        disabled={!editName.trim()}
+                        disabled={mutating || !editName.trim()}
                         className="vp-btn-primary px-3 py-2.5 w-full sm:w-fit min-h-11 disabled:opacity-60"
                         onClick={() => void saveLabels()}
                       >

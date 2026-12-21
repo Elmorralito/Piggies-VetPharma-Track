@@ -792,7 +792,8 @@ export default function AdminUsersPage() {
           </FormField>
           <button
             type="submit"
-            className="sm:col-span-2 vp-btn-primary px-4 py-2 w-fit"
+            disabled={inviteMutation.isPending}
+            className="sm:col-span-2 vp-btn-primary px-4 py-2 w-fit disabled:opacity-40"
           >
             {t.admin.inviteUser}
           </button>
@@ -842,7 +843,11 @@ export default function AdminUsersPage() {
             ))}
           </Select>
         </FormField>
-        <button type="submit" className="vp-btn-primary px-4 py-2">
+        <button
+          type="submit"
+          disabled={assignMutation.isPending}
+          className="vp-btn-primary px-4 py-2 disabled:opacity-40"
+        >
           {t.admin.assign}
         </button>
       </form>
