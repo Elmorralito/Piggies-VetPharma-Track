@@ -2,6 +2,9 @@
 
 
 import { Select } from "@/components/Select";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -19,11 +22,14 @@ import {
   type TableColumnDef,
 } from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import type { ReceiptStatusTone } from "@/lib/receiptStatusTones";
 import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
+
+const EMPTY_ITEMS: InventoryItem[] = [];
+const EMPTY_TRANSFERS: Transfer[] = [];
 
 function formatTransferQty(value: string, locale: string): string {
   const n = Number(value);
@@ -61,11 +67,42 @@ export default function TransfersPage() {
   const c = t.common;
   const tr = t.transfers;
   const { selectedBinId, sites, settings, auth } = useSelectedBin();
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [transfers, setTransfers] = useState<Transfer[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const queryClient = useQueryClient();
+  const queryKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const transfersResource = useMemo(() => queryKeys.resource("transfers"), [queryKeys]);
+  const [actionError, setActionError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const transfersQuery = useQuery({
+    queryKey: useMemo(() => transfersResource.list(), [transfersResource]),
+    enabled: settings.transfers_module_enabled,
+    queryFn: async () => {
+      const i = await getInventoryItems();
+      const all: Transfer[] = [];
+      let cursor = "";
+      for (;;) {
+        const page = await apiFetch<{ items: Transfer[]; next_cursor: string | null }>("transfers", {
+          searchParams: {
+            limit: "200",
+            ...(cursor ? { cursor } : {}),
+          },
+        });
+        all.push(...(page.items ?? []));
+        cursor = page.next_cursor ?? "";
+        if (!cursor || all.length >= 5000) break;
+      }
+      return { items: i, transfers: all };
+    },
+  });
+
+  const items = transfersQuery.data?.items ?? EMPTY_ITEMS;
+  const transfers = transfersQuery.data?.transfers ?? EMPTY_TRANSFERS;
+  const loading = transfersQuery.isFetching;
+  const error =
+    actionError ?? (transfersQuery.error ? formatApiError(transfersQuery.error) : null);
 
   const bins = useMemo(
     () =>
@@ -180,107 +217,74 @@ export default function TransfersPage() {
 
   const paging = usePagedList(sorted, prefs.pageSize);
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      const i = await getInventoryItems();
-      const all: Transfer[] = [];
-      let cursor = "";
-      for (;;) {
-        const page = await apiFetch<{ items: Transfer[]; next_cursor: string | null }>("transfers", {
-          searchParams: {
-            limit: "200",
-            ...(cursor ? { cursor } : {}),
-          },
-        });
-        all.push(...(page.items ?? []));
-        cursor = page.next_cursor ?? "";
-        if (!cursor || all.length >= 5000) break;
+  const initiateMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, unknown>((body, idempotencyKey) =>
+      apiFetch("transfers", { method: "POST", idempotencyKey, body }),
+    ),
+    onSuccess: () => {
+      setActionError(null);
+      setMessage(tr.initiated);
+      void queryClient.invalidateQueries({ queryKey: transfersResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: idempotentMutation<
+      string,
+      { outbound_transaction_id: string | null; inbound_transaction_id: string | null }
+    >((id, idempotencyKey) =>
+      apiFetch<{
+        outbound_transaction_id: string | null;
+        inbound_transaction_id: string | null;
+      }>(`transfers/${id}/complete`, { method: "POST", idempotencyKey, body: {} }),
+    ),
+    onSuccess: (response) => {
+      setActionError(null);
+      if (response.outbound_transaction_id && response.inbound_transaction_id) {
+        setMessage(
+          tr.completedTxn
+            .replace("{outboundId}", response.outbound_transaction_id)
+            .replace("{inboundId}", response.inbound_transaction_id),
+        );
+      } else {
+        setMessage(tr.completed);
       }
-      setItems(i);
-      setTransfers(all);
-      setError(null);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      void queryClient.invalidateQueries({ queryKey: transfersResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
 
-  useEffect(() => {
-    if (!settings.transfers_module_enabled) return;
-    void reload();
-  }, [reload, settings.transfers_module_enabled]);
+  const cancelMutation = useMutation({
+    mutationFn: idempotentMutation<string, unknown>((id, idempotencyKey) =>
+      apiFetch(`transfers/${id}/cancel`, { method: "POST", idempotencyKey, body: {} }),
+    ),
+    onSuccess: () => {
+      setActionError(null);
+      setMessage(tr.cancelled);
+      void queryClient.invalidateQueries({ queryKey: transfersResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
 
-  async function initiate(event: FormEvent<HTMLFormElement>) {
+  function initiate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const initiatedAt = optionalIsoDateTime(form.get("initiated_at"));
-    try {
-      await apiFetch("transfers", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          item_id: String(form.get("item_id")),
-          lot_id: String(form.get("lot_id")),
-          source_bin_id: String(form.get("source_bin_id") || selectedBinId),
-          destination_bin_id: String(form.get("destination_bin_id")),
-          quantity: String(form.get("quantity")),
-          quantity_uom: String(form.get("quantity_uom")),
-          ...(initiatedAt ? { initiated_at: initiatedAt } : {}),
-        },
-      });
-      setMessage(tr.initiated);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    initiateMutation.mutate({
+      item_id: String(form.get("item_id")),
+      lot_id: String(form.get("lot_id")),
+      source_bin_id: String(form.get("source_bin_id") || selectedBinId),
+      destination_bin_id: String(form.get("destination_bin_id")),
+      quantity: String(form.get("quantity")),
+      quantity_uom: String(form.get("quantity_uom")),
+      ...(initiatedAt ? { initiated_at: initiatedAt } : {}),
+    });
   }
 
-  const complete = useCallback(
-    async (id: string) => {
-      try {
-        const response = await apiFetch<{
-          outbound_transaction_id: string | null;
-          inbound_transaction_id: string | null;
-        }>(`transfers/${id}/complete`, {
-          method: "POST",
-          idempotencyKey: newIdempotencyKey(),
-          body: {},
-        });
-        if (response.outbound_transaction_id && response.inbound_transaction_id) {
-          setMessage(
-            tr.completedTxn
-              .replace("{outboundId}", response.outbound_transaction_id)
-              .replace("{inboundId}", response.inbound_transaction_id),
-          );
-        } else {
-          setMessage(tr.completed);
-        }
-        await reload();
-      } catch (err) {
-        setError(formatApiError(err));
-      }
-    },
-    [reload, tr.completed, tr.completedTxn],
-  );
-
-  const cancel = useCallback(
-    async (id: string) => {
-      try {
-        await apiFetch(`transfers/${id}/cancel`, {
-          method: "POST",
-          idempotencyKey: newIdempotencyKey(),
-          body: {},
-        });
-        setMessage(tr.cancelled);
-        await reload();
-      } catch (err) {
-        setError(formatApiError(err));
-      }
-    },
-    [reload, tr.cancelled],
-  );
+  const completeMutate = completeMutation.mutate;
+  const cancelMutate = cancelMutation.mutate;
+  const rowActionPending = completeMutation.isPending || cancelMutation.isPending;
 
   const renderCell = useCallback(
     (col: TableColumnDef, transfer: Transfer): ReactNode => {
@@ -360,15 +364,17 @@ export default function TransfersPage() {
               <span className="flex flex-wrap gap-3">
                 <button
                   type="button"
-                  className="underline text-teal text-sm font-medium"
-                  onClick={() => void complete(transfer.transfer_id)}
+                  disabled={rowActionPending}
+                  className="underline text-teal text-sm font-medium disabled:opacity-50"
+                  onClick={() => completeMutate(transfer.transfer_id)}
                 >
                   {tr.complete}
                 </button>
                 <button
                   type="button"
-                  className="underline text-block text-sm font-medium"
-                  onClick={() => void cancel(transfer.transfer_id)}
+                  disabled={rowActionPending}
+                  className="underline text-block text-sm font-medium disabled:opacity-50"
+                  onClick={() => cancelMutate(transfer.transfer_id)}
                 >
                   {c.cancel}
                 </button>
@@ -420,10 +426,11 @@ export default function TransfersPage() {
     [
       binById,
       c.cancel,
-      cancel,
-      complete,
+      cancelMutate,
+      completeMutate,
       itemById,
       locale,
+      rowActionPending,
       tr.complete,
       tr.enteredPreview,
       tr.legInboundLink,
@@ -488,7 +495,13 @@ export default function TransfersPage() {
         <FormField label={tr.initiatedAt} description={tr.initiatedAtHelp}>
           <input name="initiated_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="vp-btn-primary sm:col-span-2 py-2">{tr.initiate}</button>
+        <button
+          type="submit"
+          disabled={initiateMutation.isPending}
+          className="vp-btn-primary sm:col-span-2 py-2 disabled:opacity-50"
+        >
+          {tr.initiate}
+        </button>
       </form>
 
       <PrefsTablePanel
@@ -500,7 +513,7 @@ export default function TransfersPage() {
           label: c.refresh,
           busyLabel: c.refreshing,
           busy: loading,
-          onClick: () => void reload(),
+          onClick: () => void transfersQuery.refetch(),
         }}
       >
         <PrefsTable
