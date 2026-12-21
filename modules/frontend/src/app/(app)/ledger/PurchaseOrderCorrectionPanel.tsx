@@ -2,12 +2,14 @@
 
 
 import { Select } from "@/components/Select";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { formatDate } from "@/lib/formatDate";
 import { getInventoryItems, getSuppliers } from "@/lib/referenceData";
 import { locationLabel } from "@/lib/locationLabel";
@@ -63,6 +65,29 @@ export default function PurchaseOrderCorrectionPanel({
   const p = t.procurement;
   const listboxId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
+  const lineCorrectionMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, string | boolean | null>, unknown>((body, idempotencyKey) =>
+      apiFetch("ledger/purchase-order-line-corrections", { method: "POST", idempotencyKey, body }),
+    ),
+  });
+  const lifecycleMutation = useMutation({
+    mutationFn: idempotentMutation<
+      {
+        path: "ledger/purchase-order-soft-deletes" | "ledger/purchase-order-restores";
+        body: { purchase_order_id: string; reason: string };
+      },
+      CorrectionResult
+    >(({ path, body }, idempotencyKey) =>
+      apiFetch<CorrectionResult>(path, { method: "POST", idempotencyKey, body }),
+    ),
+  });
+  const correctionMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, string | null>, CorrectionResult>((body, idempotencyKey) =>
+      apiFetch<CorrectionResult>("ledger/purchase-order-corrections", { method: "POST", idempotencyKey, body }),
+    ),
+  });
+  // A ref, not state: two submits in one render cycle would each get a fresh key and post twice.
+  const submitLock = useRef(false);
   const { sites } = useSelectedBin();
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [result, setResult] = useState<CorrectionResult | null>(null);
@@ -199,11 +224,7 @@ export default function PurchaseOrderCorrectionPanel({
     setLineSaving(lineId);
     setError(null);
     try {
-      await apiFetch("ledger/purchase-order-line-corrections", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      await lineCorrectionMutation.mutateAsync(body);
       const refreshed = await apiFetch<{ items: PoLine[] }>(
         `ledger/purchase-orders/${selected.purchase_order_id}/lines`,
       );
@@ -232,9 +253,8 @@ export default function PurchaseOrderCorrectionPanel({
     setError(null);
     setResult(null);
     try {
-      const response = await apiFetch<CorrectionResult>(path, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
+      const response = await lifecycleMutation.mutateAsync({
+        path,
         body: {
           purchase_order_id: selected.purchase_order_id,
           reason: reason.trim(),
@@ -277,6 +297,7 @@ export default function PurchaseOrderCorrectionPanel({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitLock.current) return;
     setError(null);
     setResult(null);
     if (!selected) {
@@ -315,18 +336,16 @@ export default function PurchaseOrderCorrectionPanel({
       setError({ title: lg.poNoChangesTitle, guidance: lg.poNoChangesGuidance });
       return;
     }
+    submitLock.current = true;
     setSubmitting(true);
     try {
-      const response = await apiFetch<CorrectionResult>("ledger/purchase-order-corrections", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      const response = await correctionMutation.mutateAsync(body);
       setResult(response);
       clearSelection();
     } catch (err) {
       setError(formatApiError(err));
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }

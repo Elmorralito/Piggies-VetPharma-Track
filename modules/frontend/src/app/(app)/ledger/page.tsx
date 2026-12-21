@@ -1,5 +1,7 @@
 "use client";
 
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -9,7 +11,7 @@ import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/formatDate";
 
 import CorrectionAuditPanel from "./CorrectionAuditPanel";
@@ -54,6 +56,14 @@ export default function LedgerCorrectionsPage() {
   const { settings } = useSelectedBin();
   const listboxId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
+  const correctionMutation = useMutation({
+    mutationFn: idempotentMutation<{ original_transaction_id: string }, CorrectionResult>(
+      (body, idempotencyKey) =>
+        apiFetch<CorrectionResult>("ledger/corrections", { method: "POST", idempotencyKey, body }),
+    ),
+  });
+  // A ref, not state: two submits in one render cycle would each get a fresh key and post twice.
+  const submitLock = useRef(false);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [result, setResult] = useState<CorrectionResult | null>(null);
   const [query, setQuery] = useState("");
@@ -167,6 +177,7 @@ export default function LedgerCorrectionsPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitLock.current) return;
     setError(null);
     setResult(null);
     const originalId = (
@@ -188,18 +199,15 @@ export default function LedgerCorrectionsPage() {
       });
       return;
     }
+    submitLock.current = true;
     try {
-      const response = await apiFetch<CorrectionResult>("ledger/corrections", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          original_transaction_id: originalId,
-        },
-      });
+      const response = await correctionMutation.mutateAsync({ original_transaction_id: originalId });
       setResult(response);
       clearSelection();
     } catch (err) {
       setError(formatApiError(err));
+    } finally {
+      submitLock.current = false;
     }
   }
 
@@ -454,7 +462,7 @@ export default function LedgerCorrectionsPage() {
 
         <button
           type="submit"
-          disabled={!canSubmit}
+          disabled={!canSubmit || correctionMutation.isPending}
           className="vp-btn-primary px-4 py-2 justify-self-start disabled:opacity-40"
         >
           {lg.postCorrection}

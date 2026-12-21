@@ -2,6 +2,8 @@
 
 
 import { Select } from "@/components/Select";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { AuditStamp } from "@/components/AuditStamp";
@@ -16,7 +18,7 @@ import {
   timezoneLabel,
 } from "@/data/reference";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { saveCustomCode, useCustomCodes } from "@/lib/customCodes";
 import { locationLabel } from "@/lib/locationLabel";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
@@ -31,6 +33,13 @@ import type {
 } from "@/lib/types";
 
 type LocationKind = "sites" | "barns" | "pens" | "bins";
+
+/** One location write: the path and verb are fixed per call; the body is the API payload. */
+type LocationWrite = {
+  path: string;
+  method: "POST" | "PATCH";
+  body: Record<string, unknown>;
+};
 
 function effectiveStageBadge(
   node: LocationStageFields,
@@ -225,6 +234,11 @@ export function LocationTreePanel({
   onMessage,
 }: LocationTreePanelProps) {
   const t = useMessages();
+  const writeLocation = useMutation({
+    mutationFn: idempotentMutation<LocationWrite, unknown>(({ path, method, body }, idempotencyKey) =>
+      apiFetch(path, { method, idempotencyKey, body }),
+    ),
+  });
   const [filter, setFilter] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
@@ -370,9 +384,9 @@ export function LocationTreePanel({
     setBusyKey(key);
     try {
       const action = active ? "activate" : "deactivate";
-      await apiFetch(`locations/${kind}/${id}/${action}`, {
+      await writeLocation.mutateAsync({
+        path: `locations/${kind}/${id}/${action}`,
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {},
       });
       onMessage(
@@ -442,9 +456,9 @@ export function LocationTreePanel({
       if (editTarget.kind === "sites") {
         const country = String(form.get("country_code") ?? "").trim().toUpperCase();
         const modeRaw = String(form.get("feed_storage_mode") ?? "").trim();
-        await apiFetch(`locations/sites/${editTarget.site.id}`, {
+        await writeLocation.mutateAsync({
+          path: `locations/sites/${editTarget.site.id}`,
           method: "PATCH",
-          idempotencyKey: newIdempotencyKey(),
           body: {
             name,
             code: editTarget.site.code,
@@ -457,9 +471,9 @@ export function LocationTreePanel({
         onMessage(t.locations.siteUpdated);
       } else if (editTarget.kind === "barns") {
         const modeRaw = String(form.get("feed_storage_mode") ?? "").trim();
-        await apiFetch(`locations/barns/${editTarget.barn.id}`, {
+        await writeLocation.mutateAsync({
+          path: `locations/barns/${editTarget.barn.id}`,
           method: "PATCH",
-          idempotencyKey: newIdempotencyKey(),
           body: {
             name,
             code: editTarget.barn.code,
@@ -469,9 +483,9 @@ export function LocationTreePanel({
         });
         onMessage(t.locations.barnUpdated);
       } else if (editTarget.kind === "pens") {
-        await apiFetch(`locations/pens/${editTarget.pen.id}`, {
+        await writeLocation.mutateAsync({
+          path: `locations/pens/${editTarget.pen.id}`,
           method: "PATCH",
-          idempotencyKey: newIdempotencyKey(),
           body: { name, code: editTarget.pen.code, ...stageBody },
         });
         onMessage(t.locations.penUpdated);
@@ -479,9 +493,9 @@ export function LocationTreePanel({
         const qtyRaw = String(form.get("capacity_quantity") ?? "").trim();
         const uomRaw = String(form.get("capacity_uom") ?? "").trim();
         const kindRaw = String(form.get("storage_kind") ?? editTarget.bin.storage_kind ?? "general").trim();
-        await apiFetch(`locations/bins/${editTarget.bin.id}`, {
+        await writeLocation.mutateAsync({
+          path: `locations/bins/${editTarget.bin.id}`,
           method: "PATCH",
-          idempotencyKey: newIdempotencyKey(),
           body: {
             name,
             code: editTarget.bin.code,

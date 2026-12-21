@@ -4,6 +4,8 @@
 import { Select } from "@/components/Select";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import {
   FormEvent,
   Fragment,
@@ -38,7 +40,7 @@ import {
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasTenantAdmin } from "@/lib/acl";
 import { saveCustomCode, useCustomCodes } from "@/lib/customCodes";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { formatDateTime } from "@/lib/formatDate";
 import { stageLabel, stageLabelForCode, type ProductionStage } from "@/lib/productionStage";
@@ -401,6 +403,35 @@ export default function CatalogClient() {
   const [itemNextCursor, setItemNextCursor] = useState<string | null>(null);
   const [listBusy, setListBusy] = useState(false);
   const [createBusy, setCreateBusy] = useState<"product" | "item" | null>(null);
+  const createProductMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, ReferenceProduct>((body, idempotencyKey) =>
+      apiFetch<ReferenceProduct>("products", { method: "POST", idempotencyKey, body }),
+    ),
+  });
+  const updateProductMutation = useMutation({
+    mutationFn: idempotentMutation<{ id: string; body: Record<string, unknown> }, ReferenceProduct>(
+      ({ id, body }, idempotencyKey) =>
+        apiFetch<ReferenceProduct>(`products/${id}`, { method: "PATCH", idempotencyKey, body }),
+    ),
+  });
+  const createItemMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, InventoryItem>((body, idempotencyKey) =>
+      apiFetch<InventoryItem>("items", { method: "POST", idempotencyKey, body }),
+    ),
+  });
+  const updateItemMutation = useMutation({
+    mutationFn: idempotentMutation<{ id: string; body: Record<string, unknown> }, InventoryItem>(
+      ({ id, body }, idempotencyKey) =>
+        apiFetch<InventoryItem>(`items/${id}`, { method: "PATCH", idempotencyKey, body }),
+    ),
+  });
+  // Product and item deletes share one path: a plain DELETE, or a DELETE with replacement_id.
+  const deleteCatalogMutation = useMutation({
+    mutationFn: idempotentMutation<{ path: string; searchParams?: Record<string, string> }, unknown>(
+      ({ path, searchParams }, idempotencyKey) =>
+        apiFetch(path, { method: "DELETE", idempotencyKey, ...(searchParams ? { searchParams } : {}) }),
+    ),
+  });
   const createLock = useRef(false);
   const listAbort = useRef<AbortController | null>(null);
 
@@ -902,11 +933,7 @@ export default function CatalogClient() {
       };
     }
     try {
-      const created = await apiFetch<ReferenceProduct>("products", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      const created = await createProductMutation.mutateAsync(body);
       if (customCode) await saveCustomCode("reference_product", created.id, customCode);
       void productCustomCodes.reload();
       formEl.reset();
@@ -989,11 +1016,7 @@ export default function CatalogClient() {
       };
     }
     try {
-      const updated = await apiFetch<ReferenceProduct>(`products/${product.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      const updated = await updateProductMutation.mutateAsync({ id: product.id, body });
       setDetailExtras((prev) => ({ ...prev, [updated.id]: updated }));
       setMessage(cat.productUpdated);
       setEditProductId(null);
@@ -1042,11 +1065,7 @@ export default function CatalogClient() {
       if (sackWeight) body.sack_weight = sackWeight;
     }
     try {
-      const created = await apiFetch<InventoryItem>("items", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      const created = await createItemMutation.mutateAsync(body);
       if (customCode) await saveCustomCode("inventory_item", created.id, customCode);
       void itemCustomCodes.reload();
       formEl.reset();
@@ -1094,11 +1113,7 @@ export default function CatalogClient() {
       else body.clear_sack_weight = true;
     }
     try {
-      await apiFetch<InventoryItem>(`items/${item.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      await updateItemMutation.mutateAsync({ id: item.id, body });
       setMessage(cat.itemUpdated);
       setEditItem(null);
       await loadItemPage(itemPageCursor);
@@ -1210,10 +1225,7 @@ export default function CatalogClient() {
     if (!window.confirm(cat.confirmDeleteItem.replace("{label}", label))) return;
     setError(null);
     try {
-      await apiFetch(`items/${item.id}`, {
-        method: "DELETE",
-        idempotencyKey: newIdempotencyKey(),
-      });
+      await deleteCatalogMutation.mutateAsync({ path: `items/${item.id}` });
       setMessage(cat.itemDeleted);
       if (detailItem?.id === item.id) closeDetail();
       await loadItemPage(itemPageCursor);
@@ -1233,10 +1245,7 @@ export default function CatalogClient() {
     setError(null);
     setRegistration(null);
     try {
-      await apiFetch(`products/${product.id}`, {
-        method: "DELETE",
-        idempotencyKey: newIdempotencyKey(),
-      });
+      await deleteCatalogMutation.mutateAsync({ path: `products/${product.id}` });
       setMessage(cat.productDeleted);
       setEditProductId(null);
       if (detailProduct?.id === product.id) closeDetail();
@@ -1360,9 +1369,8 @@ export default function CatalogClient() {
     const replacementId = repointReplacementId;
     try {
       if (sourceSnapshot.kind === "product") {
-        await apiFetch(`products/${sourceSnapshot.source.id}`, {
-          method: "DELETE",
-          idempotencyKey: newIdempotencyKey(),
+        await deleteCatalogMutation.mutateAsync({
+          path: `products/${sourceSnapshot.source.id}`,
           searchParams: { replacement_id: replacementId },
         });
         setMessage(cat.productRepointedDeleted);
@@ -1375,9 +1383,8 @@ export default function CatalogClient() {
           reloadTenantTags().catch(() => undefined),
         ]);
       } else {
-        await apiFetch(`items/${sourceSnapshot.source.id}`, {
-          method: "DELETE",
-          idempotencyKey: newIdempotencyKey(),
+        await deleteCatalogMutation.mutateAsync({
+          path: `items/${sourceSnapshot.source.id}`,
           searchParams: { replacement_id: replacementId },
         });
         setMessage(cat.itemRepointedDeleted);
