@@ -90,13 +90,13 @@ flowchart TB
 - **Zero Arithmetic Hallucination**: All sums, deltas, Purchase Price Variances (`ppv`), days of cover (`assess_cover`), waste rates (`waste_rate`), and inventory turnover ratios (`turnover_ratios`) are already computed in Python `Decimal` by Piggies' domain layer (`domain/insights/kpi.py`, `turnover.py`, `fx.py`).
 - **Distribution Alignment**: The **Deterministic Verbalizer** translates each site's or tenant's BSON/JSON metrics into concise, high-density financial English prose (`350–650` tokens—well below the `1,024`-token ceiling), matching the exact syntax and semantic structure `FinSentQwen-14B` was trained to classify.
 - **5-Aspect Mapping to Piggies Bounded Contexts**:
-  | FinSentQwen-14B Aspect | Mapped Piggies Insights Domain Signals |
+  | FinSentQwen-14B Aspect                 | Mapped Piggies Insights Domain Signals                                                                                                                                                                                    |
   | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | **`financial performance`** | Received spend vs. previous period, consumed cost delta, PPV (`ordered_amount` vs. `received_amount`), waste cost vs. target, expired stock write-offs, FX-converted `reported` totals. |
-  | **`demand and commercial traction`** | Consumed quantity trends, daily demand velocity (`average_daily_demand`), `/v1/consumption-tracking` band status (`consumed.above`, `consumed.below`), active production stages. |
-  | **`operations, supply, and capacity`** | Stock cover status (`stock_out`, `at_risk`, `excess`, `no_recent_use`), received vs. consumed flow ratios, supplier delivery variance, expiring lot buckets (`up_to_days`). |
-  | **`outlook and expectations`** | Days of cover remaining vs. `min_days`/`max_days`, bought-ahead `PurchaseComparisonResponse` (`overbuy`, `over_cost`, `opportunity_value`), pending draft `replenishment_request` count, `best_prices` savings potential. |
-  | **`overall company sentiment`** | Composite financial & operational health stance of the Tenant or specific Farm/Site (`Company: "{tenant_slug} / {site_code}"`). |
+  | **`financial performance`**            | Received spend vs. previous period, consumed cost delta, PPV (`ordered_amount` vs. `received_amount`), waste cost vs. target, expired stock write-offs, FX-converted `reported` totals.                                   |
+  | **`demand and commercial traction`**   | Consumed quantity trends, daily demand velocity (`average_daily_demand`), `/v1/consumption-tracking` band status (`consumed.above`, `consumed.below`), active production stages.                                          |
+  | **`operations, supply, and capacity`** | Stock cover status (`stock_out`, `at_risk`, `excess`, `no_recent_use`), received vs. consumed flow ratios, supplier delivery variance, expiring lot buckets (`up_to_days`).                                               |
+  | **`outlook and expectations`**         | Days of cover remaining vs. `min_days`/`max_days`, bought-ahead `PurchaseComparisonResponse` (`overbuy`, `over_cost`, `opportunity_value`), pending draft `replenishment_request` count, `best_prices` savings potential. |
+  | **`overall company sentiment`**        | Composite financial & operational health stance of the Tenant or specific Farm/Site (`Company: "{tenant_slug} / {site_code}"`).                                                                                           |
 
 ---
 
