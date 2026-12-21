@@ -6,9 +6,10 @@ Pending backlog: [papita-adoption-pending.md](./papita-adoption-pending.md).
 
 ## One-line status
 
-**Backend steps 0–6 + redis rate limits + password/`api_tokens` parity + `papita.jobs` are on `main` (or epic).**
-**Frontend `@papita/*` + BFF/client/web-data page migration is on PR #311.**
-**Still deferred:** prod B4 overlay (human-gated), Cognito/OAuth/`TokenService` deep auth swap, idempotency/outbox **table** swaps, Helm/`papita-app-lib` (step 8), SemVer `2.0.0`.
+**Backend steps 0–6 + redis rate limits + password/`api_tokens` parity + `papita.jobs` are on `main`.**
+**Frontend `@papita/*` + BFF/client/CSP/typegen landed in #309; remaining page `web-data` migration is on PR #311.**
+**Prod B4 overlay values are set; cluster sync stays a separate deploy gate.**
+**Still deferred:** Cognito/OAuth/`TokenService` deep auth swap, idempotency/outbox **table** swaps, Helm/`papita-app-lib` (step 8), SemVer `2.0.0`.
 
 ## Framework pin
 
@@ -21,19 +22,19 @@ Pending backlog: [papita-adoption-pending.md](./papita-adoption-pending.md).
 
 ## Step status vs git
 
-| Step                        | Plan title                             | Status                         | Evidence                                                                                    |
-| --------------------------- | -------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------- |
-| 0–5                         | Parity, hygiene, CI, agents, core, web | **Done**                       | #290–#296                                                                                   |
-| 6a                          | Architecture asserts                   | **Done**                       | #308 — `assert_rls_coverage`, layer imports (0 exemptions)                                  |
-| 6b                          | Tenant RLS binding                     | **Done**                       | #308 — `bind_tenant` behind `set_tenant_rls_context`                                        |
-| B4 overlays                 | Trusted host                           | **Done in values**             | Preprod + prod set `ENVIRONMENT` + `ALLOWED_HOSTS` (cluster sync is a separate deploy gate) |
-| Redis rate limits           | Shared limiter                         | **Done**                       | #308 — `SlidingWindowRateLimiter`                                                           |
-| Auth passwords              | Argon2 facade                          | **Done**                       | #308 — `papita.auth.passwords`                                                              |
-| Auth deep                   | JWT / Cognito / OAuth / `vpt_` store   | **Deferred**                   | Keep app adapters; domain `api_access_token` stays papita-free                              |
-| Idempotency / outbox tables | Schema swap                            | **Deferred**                   | App tables kept; schema differs from framework                                              |
-| Jobs                        | `papita.jobs`                          | **Done**                       | #310                                                                                        |
-| Frontend 7a–7b + web-data   | BFF, client, CSP, queries              | **In progress / largely done** | #309 + #311                                                                                 |
-| 8                           | Helm / `papita-app-lib`                | **Deferred**                   | G2–G5 / #298                                                                                |
+| Step                        | Plan title                             | Status                       | Evidence                                                                                    |
+| --------------------------- | -------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
+| 0–5                         | Parity, hygiene, CI, agents, core, web | **Done**                     | #290–#296                                                                                   |
+| 6a                          | Architecture asserts                   | **Done**                     | #308 — `assert_rls_coverage`, layer imports (0 exemptions)                                  |
+| 6b                          | Tenant RLS binding                     | **Done**                     | #308 — `bind_tenant` behind `set_tenant_rls_context`                                        |
+| B4 overlays                 | Trusted host                           | **Done in values**           | Preprod + prod set `ENVIRONMENT` + `ALLOWED_HOSTS` (cluster sync is a separate deploy gate) |
+| Redis rate limits           | Shared limiter                         | **Done**                     | #308 — `SlidingWindowRateLimiter`                                                           |
+| Auth passwords              | Argon2 facade                          | **Done**                     | #308 — `papita.auth.passwords`                                                              |
+| Auth deep                   | JWT / Cognito / OAuth / `vpt_` store   | **Deferred**                 | Keep app adapters; domain `api_access_token` stays papita-free                              |
+| Idempotency / outbox tables | Schema swap                            | **Deferred**                 | App tables kept; schema differs from framework                                              |
+| Jobs                        | `papita.jobs`                          | **Done**                     | #310                                                                                        |
+| Frontend 7a–7b + web-data   | BFF, client, CSP, queries              | **Done with recorded shims** | #309 + #311; local `FormField`, `types.ts` aliases, mixed idempotency helpers               |
+| 8                           | Helm / `papita-app-lib`                | **Deferred**                 | G2–G5 / #298                                                                                |
 
 ## Backend — what already uses Papita
 
@@ -54,6 +55,9 @@ Pending backlog: [papita-adoption-pending.md](./papita-adoption-pending.md).
 - Cognito / OAuth / owned HS256 JWT / `vpt_` personal tokens (format parity with `papita.auth.api_tokens` only)
 - Helm chart ownership until step 8
 - `/metrics` stays `off` on the public API
+- Local `FormField` (label + `?` help) instead of `@papita/ui` `FormField`
+- Incremental `src/lib/types.ts` `ApiSchema<...>` aliases
+- Some Insights writes still call `withIdempotency` rather than `idempotentMutation`
 
 ## Where to continue
 

@@ -9,7 +9,7 @@ explicit yes in chat (guardrails).
 | --------------------- | ---------------------------------------------------------- |
 | 1 Pin bump            | App on **`v0.2.0`** (#308 → #310)                          |
 | 3–5 Step 6 + layering | #308; layer import exemptions cleared (feedback repo port) |
-| 7–11 Frontend track   | #309 + #311 (incremental `@papita/ui` / shims remain)      |
+| 7–11 Frontend track   | #309 + #311; remaining shims listed below                  |
 | 12 Redis rate limits  | #308                                                       |
 | 14 Jobs               | #310 (`papita.jobs`)                                       |
 
@@ -39,7 +39,17 @@ and needs **human approval** for the shared DB.
 ### D. Metrics / step 8
 
 `/metrics` stays off on the public API. Helm/`papita-app-lib` blocked on G2–G5 / #298.
-Epic close-out SemVer `2.0.0` via `papita release` only after #304 children are done.
+Epic close-out SemVer `2.0.0` via `papita release` only after #304 is verified on `main`.
+Keep epic 304 open after PR #311 merges.
+
+### E. Incremental frontend shims (not epic blockers)
+
+These leftovers are recorded so the next agent does not treat them as unfinished 7a/7b work:
+
+- Local [`FormField`](../../modules/frontend/src/components/FormField.tsx) keeps label text and `?` help; do not swap to `@papita/ui` `FormField` until that UX survives.
+- [`src/lib/types.ts`](../../modules/frontend/src/lib/types.ts) still aliases generated OpenAPI schemas; typegen `--check` already gates drift.
+- Insights admin / saved-view writes still use `withIdempotency`; other pages use `idempotentMutation`. Both reuse one key per submit.
+- `newIdempotencyKey()` remains exported from `src/lib/api.ts` with no app callers.
 
 ## Explicit non-goals (until decided)
 

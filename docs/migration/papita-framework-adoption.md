@@ -1,7 +1,10 @@
 # Papita framework adoption — migration strategy
 
-Status: **approved** (2026-12-14). Steps 0 and 1 implemented (uncommitted, awaiting review);
-see the [implementation log](#implementation-log).
+Status: **approved** (2026-12-14). Living status is in
+[papita-adoption-state.md](./papita-adoption-state.md). Steps 0–7 and `papita.jobs` are on
+`main` or PR #311; step 8 and the epic `2.0.0` close-out stay deferred. Historical
+implementation-log headings below still say “uncommitted” for the original landing of each
+step; see the [implementation log](#implementation-log).
 
 This plan moves VetPharma Track onto the Papita framework (`papita-platform`, `@papita/*`,
 `papita-app-lib`, the reusable workflows and the agent pack) following the framework's
@@ -251,7 +254,7 @@ app chart and `argo-prod-deploy.yml`; only add `papita versions` alignment and t
 | B1  | Non-domain errors (404 unknown route, 405, 422 validation, 429 throttles) return the envelope instead of `{"detail": ...}`                                                                                                                  | API-token clients that parse `detail`                                          | frontend already reads only the envelope; document in release notes (D6)                                                                                                                                                       |
 | B2  | Error bodies gain `correlation_id`                                                                                                                                                                                                          | nobody (additive)                                                              | —                                                                                                                                                                                                                              |
 | B3  | Security headers on API responses (`CSP default-src 'none'`, `X-Frame-Options`, `Cache-Control: no-store` under `/api`)                                                                                                                     | direct browser use of backend JSON                                             | workbench goes through the BFF; downloads are fetched as blobs                                                                                                                                                                 |
-| B4  | Trusted-host check outside local/CI                                                                                                                                                                                                         | misconfigured overlays                                                         | Code done: `ALLOWED_HOSTS` takes a JSON list or a comma-separated string, and preprod/prod refuse to boot without it. Preprod overlay applied; prod overlay still needs `ENVIRONMENT` and `ALLOWED_HOSTS` (see the B4 section) |
+| B4  | Trusted-host check outside local/CI                                                                                                                                                                                                         | misconfigured overlays                                                         | Code done: `ALLOWED_HOSTS` takes a JSON list or a comma-separated string, and preprod/prod refuse to boot without it. Preprod and prod overlays set `ENVIRONMENT` and `ALLOWED_HOSTS`; cluster sync is a separate deploy gate. |
 | B5  | Backend docs move to `/api/docs` / `/api/openapi.json`, off in prod                                                                                                                                                                         | the workbench `/docs` page                                                     | app-owned `/openapi.json` route or frontend path change (D5)                                                                                                                                                                   |
 | B6  | Correlation id format: hex without dashes (framework) vs UUID with dashes                                                                                                                                                                   | log queries                                                                    | both accepted from clients; dashboards match either                                                                                                                                                                            |
 | B7  | npm → pnpm, Node pin                                                                                                                                                                                                                        | developers, Dockerfile, CI                                                     | one PR with README/AGENTS updates (D3)                                                                                                                                                                                         |
@@ -571,7 +574,7 @@ is the check.
     (login for every provider, receipt PDF upload, PO attachment, insights, downloads). It needs a
     preprod deploy, so it stays pending before this step is merged.
 
-### B4 — trusted-host enforcement (code done; overlays pending approval)
+### B4 — trusted-host enforcement (code done; overlay values set, cluster sync gated)
 
 - Framework behaviour (`papita.web.create_app`): the host check is active outside `local` and `ci`.
   `preprod` and `prod` need a non-empty `allowed_hosts` with no wildcard, or the app refuses to
@@ -591,9 +594,9 @@ is the check.
     needed. The earlier plan ("ingress hosts in every overlay") was wrong and is corrected here.
 - Overlay change, under `backend.env`: `ENVIRONMENT` and `ALLOWED_HOSTS: '["piggies-vetpharma-backend","127.0.0.1"]'`.
   - `values.preprod.yaml`: **applied** (commit `91c5396`, approved). The next preprod deploy runs hardened.
-  - `values.public.yaml` (prod): **not applied**. It follows after a preprod deploy passes, with approval.
+  - `values.public.yaml` (prod): **values set** on PR #311. Cluster sync still needs a separate deploy approval.
   - `values.lab.yaml`: unchanged, by decision. The lab is LAN-only and stays unhardened.
-- Effect at deploy time: preprod only, at its next deploy. Prod and lab are unchanged until their overlays change.
+- Effect at deploy time: overlays take effect only after the matching environment is synced. Lab stays unhardened.
 - Not verified: `helm template` with the proposed overlays, and a preprod deploy (human-run).
 - Framework gap G13 (plain-text 400 body) is open; no local workaround.
 
