@@ -1,4 +1,6 @@
-import { apiFetch, newIdempotencyKey } from "@/lib/api";
+import { withIdempotency } from "@papita/web-core";
+
+import { apiFetch } from "@/lib/api";
 
 export const RECEIPT_ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp";
 export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
@@ -53,21 +55,25 @@ export async function uploadReceipts(purchaseOrderId: string, files: readonly Fi
   for (const file of files) {
     const content_base64 = await fileToBase64(file);
     uploaded.push(
-      await apiFetch<PoAttachment>(attachmentsPath(purchaseOrderId), {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: { filename: file.name, content_base64 },
-      }),
+      await withIdempotency((idempotencyKey) =>
+        apiFetch<PoAttachment>(attachmentsPath(purchaseOrderId), {
+          method: "POST",
+          idempotencyKey,
+          body: { filename: file.name, content_base64 },
+        }),
+      ),
     );
   }
   return uploaded;
 }
 
 export async function removeReceipt(purchaseOrderId: string, attachmentId: string): Promise<void> {
-  await apiFetch(`${attachmentsPath(purchaseOrderId)}/${attachmentId}`, {
-    method: "DELETE",
-    idempotencyKey: newIdempotencyKey(),
-  });
+  await withIdempotency((idempotencyKey) =>
+    apiFetch(`${attachmentsPath(purchaseOrderId)}/${attachmentId}`, {
+      method: "DELETE",
+      idempotencyKey,
+    }),
+  );
 }
 
 /** Opens the receipt in a new tab; the tab is opened before the fetch so popup blockers allow it. */

@@ -4,6 +4,8 @@
 import { Select } from "@/components/Select";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -27,7 +29,7 @@ import {
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { hasPermission } from "@/lib/acl";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 
 import { mapPoolSettled } from "@/lib/asyncPool";
 import { formatDate } from "@/lib/formatDate";
@@ -739,6 +741,39 @@ export default function ProcurementClient() {
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [products, setProducts] = useState<ReferenceProduct[]>([]);
+  const createPoMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, { id: string }>((body, idempotencyKey) =>
+      apiFetch<{ id: string }>("procurement/purchase-orders", { method: "POST", idempotencyKey, body }),
+    ),
+  });
+  const convertRequestMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { requestId: string; body: Record<string, unknown> },
+      { purchase_order_id: string | null }
+    >(({ requestId, body }, idempotencyKey) =>
+      apiFetch<{ purchase_order_id: string | null }>(`purchase-requests/${requestId}/convert`, {
+        method: "POST",
+        idempotencyKey,
+        body,
+      }),
+    ),
+  });
+  const receiveLineMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, { input_transaction_id: string }>(
+      (body, idempotencyKey) =>
+        apiFetch<{ input_transaction_id: string }>("procurement/receive-line", {
+          method: "POST",
+          idempotencyKey,
+          body,
+        }),
+    ),
+  });
+  const writeProcurementMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { path: string; method: "POST" | "PATCH"; body: Record<string, unknown> },
+      unknown
+    >(({ path, method, body }, idempotencyKey) => apiFetch(path, { method, idempotencyKey, body })),
+  });
   const nextPoLineSeq = useRef(1);
   const [poLines, setPoLines] = useState<PoLineDraft[]>(() => [createEmptyPoLine("1")]);
   const [requestProductId, setRequestProductId] = useState("");
@@ -1262,16 +1297,12 @@ export default function ProcurementClient() {
     const receiptFiles = selectedReceipts(form);
     if (!receiptsWithinLimit(receiptFiles)) return;
     try {
-      const created = await apiFetch<{ id: string }>("procurement/purchase-orders", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          supplier_id: String(form.get("supplier_id")),
-          destination_site_id: destinationSite.id,
-          po_number: String(form.get("po_number")),
-          supplier_invoice_ref: String(form.get("supplier_invoice_ref") || "").trim() || null,
-          lines: serializePoLineDrafts(poLines),
-        },
+      const created = await createPoMutation.mutateAsync({
+        supplier_id: String(form.get("supplier_id")),
+        destination_site_id: destinationSite.id,
+        po_number: String(form.get("po_number")),
+        supplier_invoice_ref: String(form.get("supplier_invoice_ref") || "").trim() || null,
+        lines: serializePoLineDrafts(poLines),
       });
       formEl.reset();
       nextPoLineSeq.current += 1;
@@ -1307,9 +1338,9 @@ export default function ProcurementClient() {
       return;
     }
     try {
-      await apiFetch("purchase-requests", {
+      await writeProcurementMutation.mutateAsync({
+        path: "purchase-requests",
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {
           destination_site_id: destinationSite.id,
           note: String(form.get("note") || "").trim() || null,
@@ -1337,9 +1368,9 @@ export default function ProcurementClient() {
   async function decideRequest(id: string, version: number, action: "approve" | "reject") {
     setError(null);
     try {
-      await apiFetch(`purchase-requests/${id}/${action}`, {
+      await writeProcurementMutation.mutateAsync({
+        path: `purchase-requests/${id}/${action}`,
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {
           expected_version: version,
         },
@@ -1359,9 +1390,9 @@ export default function ProcurementClient() {
   async function cancelRequest(id: string, version: number) {
     setError(null);
     try {
-      await apiFetch(`purchase-requests/${id}/cancel`, {
+      await writeProcurementMutation.mutateAsync({
+        path: `purchase-requests/${id}/cancel`,
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {
           expected_version: version,
         },
@@ -1397,9 +1428,8 @@ export default function ProcurementClient() {
       }
     }
     try {
-      const converted = await apiFetch<{ purchase_order_id: string | null }>(`purchase-requests/${req.id}/convert`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
+      const converted = await convertRequestMutation.mutateAsync({
+        requestId: req.id,
         body: {
           expected_version: req.version,
           supplier_id: supplierId,
@@ -1433,9 +1463,9 @@ export default function ProcurementClient() {
   async function setPurchaseDate(poId: string, invoiceDate: string) {
     setError(null);
     try {
-      await apiFetch(`procurement/purchase-orders/${poId}`, {
+      await writeProcurementMutation.mutateAsync({
+        path: `procurement/purchase-orders/${poId}`,
         method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
         body: { invoice_date: invoiceDate },
       });
       await refreshAffectedPo(poId);
@@ -1447,9 +1477,9 @@ export default function ProcurementClient() {
   async function setDestinationSite(poId: string, destinationSiteId: string) {
     setError(null);
     try {
-      await apiFetch(`procurement/purchase-orders/${poId}`, {
+      await writeProcurementMutation.mutateAsync({
+        path: `procurement/purchase-orders/${poId}`,
         method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
         body: { destination_site_id: destinationSiteId },
       });
       setMessage(p.orderSiteChanged);
@@ -1464,9 +1494,9 @@ export default function ProcurementClient() {
     setError(null);
     setCatalogBusy(true);
     try {
-      await apiFetch(`procurement/purchase-orders/${poId}/catalog-lines`, {
+      await writeProcurementMutation.mutateAsync({
+        path: `procurement/purchase-orders/${poId}/catalog-lines`,
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {},
       });
       setMessage(p.provisionCatalogDone);
@@ -1484,15 +1514,15 @@ export default function ProcurementClient() {
     const po = orders.find((row) => row.id === poId);
     try {
       if (po && po.status === "DRAFT" && isShaPoNumber(po.po_number)) {
-        await apiFetch(`procurement/purchase-orders/${poId}/catalog-lines`, {
+        await writeProcurementMutation.mutateAsync({
+          path: `procurement/purchase-orders/${poId}/catalog-lines`,
           method: "POST",
-          idempotencyKey: newIdempotencyKey(),
           body: {},
         });
       }
-      await apiFetch(`procurement/purchase-orders/${poId}/confirm`, {
+      await writeProcurementMutation.mutateAsync({
+        path: `procurement/purchase-orders/${poId}/confirm`,
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {},
       });
       setMessage(p.poConfirmed);
@@ -1514,9 +1544,9 @@ export default function ProcurementClient() {
   async function cancelPo(poId: string) {
     setError(null);
     try {
-      await apiFetch(`procurement/purchase-orders/${poId}/cancel`, {
+      await writeProcurementMutation.mutateAsync({
+        path: `procurement/purchase-orders/${poId}/cancel`,
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {},
       });
       setMessage(p.poCancelled);
@@ -1530,9 +1560,9 @@ export default function ProcurementClient() {
   async function cancelLine(poId: string, lineId: string) {
     setError(null);
     try {
-      await apiFetch(`procurement/purchase-orders/${poId}/lines/${lineId}/cancel`, {
+      await writeProcurementMutation.mutateAsync({
+        path: `procurement/purchase-orders/${poId}/lines/${lineId}/cancel`,
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {},
       });
       setMessage(p.poLineCancelled);
@@ -1558,19 +1588,15 @@ export default function ProcurementClient() {
     const selected = receivableLines.find((entry) => entry.line.line_id === lineId);
     const item = selected ? itemById[selected.line.item_id] : undefined;
     try {
-      const received = await apiFetch<{ input_transaction_id: string }>("procurement/receive-line", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          purchase_order_line_id: lineId,
-          bin_id: selectedBinId,
-          quantity: String(form.get("quantity")),
-          qty_uom: String(form.get("qty_uom") || selected?.line.qty_uom || ""),
-          unit_cost: String(form.get("unit_cost") || selected?.line.unit_cost || ""),
-          currency: String(form.get("currency") || selected?.line.currency || "USD"),
-          lot_code: String(form.get("lot_code")),
-                    expiry_date: String(form.get("expiry_date") || "") || null,
-        },
+      const received = await receiveLineMutation.mutateAsync({
+        purchase_order_line_id: lineId,
+        bin_id: selectedBinId,
+        quantity: String(form.get("quantity")),
+        qty_uom: String(form.get("qty_uom") || selected?.line.qty_uom || ""),
+        unit_cost: String(form.get("unit_cost") || selected?.line.unit_cost || ""),
+        currency: String(form.get("currency") || selected?.line.currency || "USD"),
+        lot_code: String(form.get("lot_code")),
+        expiry_date: String(form.get("expiry_date") || "") || null,
       });
       const txnMsg = p.lineReceivedTxn.replace("{txnId}", received.input_transaction_id);
       if (item?.item_class === "medical_product" && !form.get("expiry_date")) {
