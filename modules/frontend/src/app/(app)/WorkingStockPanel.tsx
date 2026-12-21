@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -29,55 +31,48 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
     () => new Intl.NumberFormat(locale === "es_LATAM" ? "es-CO" : "en-US", { maximumFractionDigits: 3 }),
     [locale],
   );
-  const { selectedBinId } = useSelectedBin();
-  const [contents, setContents] = useState<BinContents | null>(null);
-  const [itemLabels, setItemLabels] = useState<Record<string, ItemLabel>>({});
+  const { auth, selectedBinId } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const [filter, setFilter] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<{
-    title: string;
-    guidance: string;
-  } | null>(null);
 
   useEffect(() => {
-    if (!selectedBinId) {
-      setContents(null);
-      setFilter("");
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    setContents(null);
-    void (async () => {
-      try {
-        const data = await apiFetch<BinContents>(
-          `stock/bins/${selectedBinId}/contents`,
-        );
-        if (cancelled) return;
-        setContents(data);
-        setError(null);
-        if ((data.lines ?? []).length === 0) return;
-        const list = await apiFetch<{
-          items: Array<{ id: string; code: string; name: string }>;
-        }>("items", { searchParams: { limit: "200" } });
-        if (cancelled) return;
-        setItemLabels((prev) => {
-          const next = { ...prev };
-          for (const item of list.items ?? [])
-            next[item.id] = { code: item.code, name: item.name };
-          return next;
-        });
-      } catch (err) {
-        if (!cancelled) setError(formatApiError(err));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    if (!selectedBinId) setFilter("");
   }, [selectedBinId]);
+
+  const contentsQuery = useQuery({
+    queryKey: keys.resource("bin-contents").detail(selectedBinId ?? ""),
+    queryFn: () => apiFetch<BinContents>(`stock/bins/${selectedBinId}/contents`),
+    enabled: Boolean(selectedBinId),
+  });
+  const contents = selectedBinId ? (contentsQuery.data ?? null) : null;
+  const hasLines = (contents?.lines ?? []).length > 0;
+
+  const itemsQuery = useQuery({
+    queryKey: keys.resource("items").list(),
+    queryFn: () =>
+      apiFetch<{ items: Array<{ id: string; code: string; name: string }> }>("items", {
+        searchParams: { limit: "200" },
+      }),
+    enabled: Boolean(selectedBinId) && hasLines,
+  });
+
+  const itemLabels = useMemo<Record<string, ItemLabel>>(() => {
+    const next: Record<string, ItemLabel> = {};
+    for (const item of itemsQuery.data?.items ?? []) {
+      next[item.id] = { code: item.code, name: item.name };
+    }
+    return next;
+  }, [itemsQuery.data]);
+
+  const loading = Boolean(selectedBinId) && contentsQuery.isPending;
+  const error = contentsQuery.error
+    ? formatApiError(contentsQuery.error)
+    : itemsQuery.error
+      ? formatApiError(itemsQuery.error)
+      : null;
 
   const lines = useMemo(() => contents?.lines ?? [], [contents]);
   const needle = filter.trim().toLowerCase();

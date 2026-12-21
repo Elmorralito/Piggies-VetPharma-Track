@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { useParams } from "next/navigation";
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
+import { useSelectedBin } from "@/components/AppProviders";
 import { AuditStamp } from "@/components/AuditStamp";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -19,20 +22,19 @@ export default function CatalogItemDetailPage() {
   const tt = t.tracking;
   const params = useParams<{ itemId: string }>();
   const itemId = params.itemId;
-  const [item, setItem] = useState<InventoryItem | null>(null);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const { auth } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
 
-  useEffect(() => {
-    if (!itemId) return;
-    void (async () => {
-      try {
-        const detail = await apiFetch<InventoryItem>(`items/${itemId}`);
-        setItem(detail);
-      } catch (err) {
-        setError(formatApiError(err));
-      }
-    })();
-  }, [itemId]);
+  const itemQuery = useQuery({
+    queryKey: keys.resource("items").detail(itemId ?? ""),
+    queryFn: () => apiFetch<InventoryItem>(`items/${itemId}`),
+    enabled: Boolean(itemId),
+  });
+  const item = itemQuery.data ?? null;
+  const error = itemQuery.error ? formatApiError(itemQuery.error) : null;
 
   return (
     <div className="space-y-6 w-full min-w-0">

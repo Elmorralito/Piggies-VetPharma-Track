@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -337,41 +339,45 @@ export function InsightsView({ kind, complete: showAll = false }: { kind: Insigh
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const [body, setBody] = useState<Body | null>(null);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
-  const [moduleOff, setModuleOff] = useState(false);
+  const { auth } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
 
   // Stable query string avoids refetch when useSearchParams identity churns.
   const queryKey = search.toString();
+  const reportQuery = useQuery({
+    queryKey: [...keys.resource(`insights-${kind}`).list(), queryKey],
+    queryFn: () =>
+      apiFetch<Body>(PATH[kind], { searchParams: paramsOf(new URLSearchParams(queryKey), kind) }),
+    retry: false,
+  });
+
+  const moduleOff =
+    reportQuery.error instanceof ApiClientError &&
+    reportQuery.error.errorCode === "INSIGHTS_FEATURE_DISABLED";
+
   useEffect(() => {
-    let live = true;
-    setError(null);
-    setModuleOff(false);
-    setBody(null);
-    apiFetch<Body>(PATH[kind], { searchParams: paramsOf(new URLSearchParams(queryKey), kind) })
-      .then((found) => {
-        if (live) setBody(found);
-      })
-      .catch((err: unknown) => {
-        if (!live) return;
-        if (err instanceof ApiClientError && err.errorCode === "INSIGHTS_FEATURE_DISABLED") {
-          // A report behind a switched-off module is hidden, not reported as a failure.
-          setModuleOff(true);
-          if (pathname.startsWith(`/insights/${kind}`)) router.replace("/insights/purchasing");
-        } else if (err instanceof ApiClientError && err.errorCode === "INSIGHTS_RANGE_TOO_LARGE") {
-          setError({ title: copy.rangeTitle, guidance: copy.rangeTooLarge });
-        } else if (err instanceof ApiClientError && err.status === 403) {
-          setError({ title: copy.forbiddenTitle, guidance: copy.forbidden });
-        } else {
-          setError({ title: copy.loadFailedTitle, guidance: err instanceof Error ? err.message : copy.empty });
-        }
-      });
-    return () => {
-      live = false;
+    if (!moduleOff) return;
+    if (pathname.startsWith(`/insights/${kind}`)) router.replace("/insights/purchasing");
+  }, [kind, moduleOff, pathname, router]);
+
+  const error = (() => {
+    const err = reportQuery.error;
+    if (!err || moduleOff) return null;
+    if (err instanceof ApiClientError && err.errorCode === "INSIGHTS_RANGE_TOO_LARGE") {
+      return { title: copy.rangeTitle, guidance: copy.rangeTooLarge };
+    }
+    if (err instanceof ApiClientError && err.status === 403) {
+      return { title: copy.forbiddenTitle, guidance: copy.forbidden };
+    }
+    return {
+      title: copy.loadFailedTitle,
+      guidance: err instanceof Error ? err.message : copy.empty,
     };
-    // copy is locale catalog; refetch only when filters/kind/route change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey replaces `search`
-  }, [kind, queryKey, pathname, router]);
+  })();
+  const body = reportQuery.data ?? null;
 
   if (moduleOff) return null;
   if (error) return <ErrorPanel title={error.title} guidance={error.guidance} />;
@@ -530,34 +536,31 @@ function PurchaseComparisonTable({
   const { auth, settings } = useSelectedBin();
   const canOpenPo = insightLinkAllowed("/procurement", auth, settings);
   const canOpenSuppliers = insightLinkAllowed("/suppliers", auth, settings);
-  const [tagsByItemId, setTagsByItemId] = useState<Map<string, string[]>>(new Map());
-  const [supplierIdByCode, setSupplierIdByCode] = useState<Map<string, string>>(new Map());
+  const catalogKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const catalogQuery = useQuery({
+    queryKey: catalogKeys.resource("insights-purchase-catalog").list(),
+    queryFn: async () => {
+      const [items, suppliers] = await Promise.all([getInventoryItems(), getSuppliers()]);
+      return { items, suppliers };
+    },
+  });
+  const tagsByItemId = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const item of catalogQuery.data?.items ?? []) map.set(item.id, item.tags ?? []);
+    return map;
+  }, [catalogQuery.data?.items]);
+  const supplierIdByCode = useMemo(() => {
+    const byCode = new Map<string, string>();
+    for (const supplier of catalogQuery.data?.suppliers ?? []) byCode.set(supplier.code, supplier.id);
+    return byCode;
+  }, [catalogQuery.data?.suppliers]);
   const catalogTagOptions = useMemo(
     () => uniqueSortedTags([...tagsByItemId.values()]),
     [tagsByItemId],
   );
-
-  useEffect(() => {
-    let live = true;
-    Promise.all([getInventoryItems(), getSuppliers()])
-      .then(([items, suppliers]) => {
-        if (!live) return;
-        const map = new Map<string, string[]>();
-        for (const item of items) map.set(item.id, item.tags ?? []);
-        setTagsByItemId(map);
-        const byCode = new Map<string, string>();
-        for (const supplier of suppliers) byCode.set(supplier.code, supplier.id);
-        setSupplierIdByCode(byCode);
-      })
-      .catch(() => {
-        if (!live) return;
-        setTagsByItemId(new Map());
-        setSupplierIdByCode(new Map());
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
 
   const supplierIdForRow = useCallback(
     (row: PurchaseLine) => row.supplier_id ?? supplierIdByCode.get(row.supplier_code) ?? null,
@@ -774,20 +777,18 @@ const DEFAULT_OVERVIEW_CARDS = [
 function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overview> & { complete?: boolean }) {
   const moves = (n: number) => countOf(copy.movements, n, locale);
   const places = (n: number) => countOf(copy.places, n, locale);
-  const [cards, setCards] = useState<string[]>([...DEFAULT_OVERVIEW_CARDS]);
-  useEffect(() => {
-    let live = true;
-    getInsightsDisplayConfig()
-      .then((display) => {
-        if (live && display.insights_kpi_cards?.length) setCards(display.insights_kpi_cards);
-      })
-      .catch(() => {
-        /* keep defaults */
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
+  const { auth } = useSelectedBin();
+  const overviewKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const displayQuery = useQuery({
+    queryKey: overviewKeys.resource("insights-display-config").list(),
+    queryFn: getInsightsDisplayConfig,
+  });
+  const cards = displayQuery.data?.insights_kpi_cards?.length
+    ? displayQuery.data.insights_kpi_cards
+    : [...DEFAULT_OVERVIEW_CARDS];
   const show = (codes: string[]) => codes.some((code) => cards.includes(code));
   const preferred = body.reported?.currency ?? null;
   const proxyConsume = body.meta.notes?.includes("consumption_follows_receipts") ?? false;

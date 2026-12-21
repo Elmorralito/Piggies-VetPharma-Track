@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { withIdempotency } from "@papita/web-core";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { createQueryKeys, withIdempotency } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -122,66 +123,65 @@ export function MonthlyReport() {
   const copy = useMessages().insights;
   const { locale } = useLocale();
   const search = useSearchParams();
-  const [body, setBody] = useState<Body | null>(null);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const { auth } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const [metric, setMetric] = useState<Metric>("money");
   const [needle, setNeedle] = useState("");
   const [hideEmpty, setHideEmpty] = useState(false);
-  const [tagsByItemId, setTagsByItemId] = useState<Map<string, string[]>>(new Map());
 
   const site = search.get("site_id") ?? "";
   const itemClass = search.get("item_class") ?? "";
   const from = search.get("from") ?? "";
   const to = search.get("to") ?? "";
+  const range = from && to ? { from, to } : defaultRange();
 
-  useEffect(() => {
-    let live = true;
-    setBody(null);
-    setError(null);
-    const range = from && to ? { from, to } : defaultRange();
-    const params: Record<string, string> = { ...range };
-    if (site) params.site_id = site;
-    if (itemClass) params.item_class = itemClass;
-    apiFetch<Body>("insights/purchasing/monthly", { searchParams: params })
-      .then((found) => {
-        if (live) setBody(found);
-      })
-      .catch((err: unknown) => {
-        if (!live) return;
-        if (err instanceof ApiClientError && err.errorCode === "INSIGHTS_RANGE_TOO_LARGE") {
-          setError({ title: copy.rangeTitle, guidance: copy.rangeTooLarge });
-        } else if (err instanceof ApiClientError && err.status === 403) {
-          setError({ title: copy.forbiddenTitle, guidance: copy.forbidden });
-        } else {
-          setError({ title: copy.loadFailedTitle, guidance: err instanceof Error ? err.message : copy.empty });
-        }
-      });
-    return () => {
-      live = false;
-    };
-    // copy is locale catalog; refetch only when filters change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [site, itemClass, from, to]);
+  const monthlyQuery = useQuery({
+    queryKey: [
+      ...keys.resource("insights-purchasing-monthly").list(),
+      range.from,
+      range.to,
+      site,
+      itemClass,
+    ],
+    queryFn: () => {
+      const params: Record<string, string> = { ...range };
+      if (site) params.site_id = site;
+      if (itemClass) params.item_class = itemClass;
+      return apiFetch<Body>("insights/purchasing/monthly", { searchParams: params });
+    },
+  });
 
-  useEffect(() => {
-    let live = true;
-    getInventoryItems()
-      .then((items) => {
-        if (!live) return;
-        const map = new Map<string, string[]>();
-        for (const item of items) map.set(item.id, item.tags ?? []);
-        setTagsByItemId(map);
-      })
-      .catch(() => {
-        if (live) setTagsByItemId(new Map());
-      });
-    return () => {
-      live = false;
+  const tagsQuery = useQuery({
+    queryKey: keys.resource("items").list(),
+    queryFn: getInventoryItems,
+  });
+
+  const body = monthlyQuery.data ?? null;
+  const error = (() => {
+    const err = monthlyQuery.error;
+    if (!err) return null;
+    if (err instanceof ApiClientError && err.errorCode === "INSIGHTS_RANGE_TOO_LARGE") {
+      return { title: copy.rangeTitle, guidance: copy.rangeTooLarge };
+    }
+    if (err instanceof ApiClientError && err.status === 403) {
+      return { title: copy.forbiddenTitle, guidance: copy.forbidden };
+    }
+    return {
+      title: copy.loadFailedTitle,
+      guidance: err instanceof Error ? err.message : copy.empty,
     };
-  }, []);
+  })();
+
+  const tagsByItemId = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const item of tagsQuery.data ?? []) map.set(item.id, item.tags ?? []);
+    return map;
+  }, [tagsQuery.data]);
 
   const complete = useSyncExternalStore(subscribePrintingDashboard, isPrintingDashboard, () => false);
-  const { auth } = useSelectedBin();
   const messages = useMessages();
   const months = useMemo(() => body?.months ?? [], [body]);
   const columns = useMemo<TableColumnDef[]>(

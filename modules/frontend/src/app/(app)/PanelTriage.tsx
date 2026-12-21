@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { KpiExplainer } from "@/components/KpiExplainer";
@@ -17,7 +19,7 @@ import {
   type GuidanceKey,
 } from "@/lib/insightsTriage";
 import { MODULE_ACCESS, insightLinkAllowed, moduleAccessDecision } from "@/lib/modules";
-import type { ConsumptionTracking, TrackedMetric, TrackingRow } from "@/lib/types";
+import type { ConsumptionTracking, TrackedMetric } from "@/lib/types";
 
 const DEFAULT_PANEL_CARDS = [
   "alerts_above",
@@ -87,50 +89,53 @@ export function PanelTriage() {
   const tt = t.tracking;
   const { locale } = useLocale();
   const { auth, settings } = useSelectedBin();
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [rows, setRows] = useState<TrackingRow[]>([]);
-  const [ready, setReady] = useState(false);
-  const [panelCards, setPanelCards] = useState<string[]>([...DEFAULT_PANEL_CARDS]);
-  const [expiryLots, setExpiryLots] = useState<ExpiryLot[]>([]);
-  const [expiryDays, setExpiryDays] = useState<number | null>(null);
-  const [expiryTotal, setExpiryTotal] = useState(0);
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const canSeeExpiry =
     settings.compliance_module_enabled &&
     moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
 
-  useEffect(() => {
-    let live = true;
-    const expiry = canSeeExpiry
-      ? apiFetch<ExpiryBody>("insights/expiry", {
-          searchParams: { limit: "8", lot_status: "expiring" },
-        }).catch(() => null)
-      : Promise.resolve(null);
-    Promise.all([
-      apiFetch<Summary>("consumption-tracking/summary").catch(() => null),
-      apiFetch<ConsumptionTracking>("consumption-tracking", {
-        searchParams: { alerts_only: "true", limit: "8" },
-      }).catch(() => null),
-      getInsightsDisplayConfig().catch(() => null),
-      expiry,
-    ]).then(([foundSummary, foundRows, display, foundExpiry]) => {
-      if (!live) return;
-      setSummary(foundSummary);
-      setRows([...(foundRows?.items ?? [])].sort(compareAlertRows));
-      if (display?.panel_kpi_cards?.length) setPanelCards(display.panel_kpi_cards);
+  const triageQuery = useQuery({
+    queryKey: [...keys.resource("panel-triage").list(), canSeeExpiry],
+    queryFn: async () => {
+      const expiry = canSeeExpiry
+        ? apiFetch<ExpiryBody>("insights/expiry", {
+            searchParams: { limit: "8", lot_status: "expiring" },
+          }).catch(() => null)
+        : Promise.resolve(null);
+      const [foundSummary, foundRows, display, foundExpiry] = await Promise.all([
+        apiFetch<Summary>("consumption-tracking/summary").catch(() => null),
+        apiFetch<ConsumptionTracking>("consumption-tracking", {
+          searchParams: { alerts_only: "true", limit: "8" },
+        }).catch(() => null),
+        getInsightsDisplayConfig().catch(() => null),
+        expiry,
+      ]);
       const first = foundExpiry?.buckets[0];
       const soon =
         first && first.lots > 0
           ? foundExpiry.lots.filter((lot) => lot.status === "expiring" && lot.up_to_days === first.up_to_days)
           : [];
-      setExpiryLots(soon);
-      setExpiryDays(first && first.lots > 0 ? first.up_to_days : null);
-      setExpiryTotal(first && first.lots > soon.length ? first.lots : 0);
-      setReady(true);
-    });
-    return () => {
-      live = false;
-    };
-  }, [canSeeExpiry]);
+      return {
+        summary: foundSummary,
+        rows: [...(foundRows?.items ?? [])].sort(compareAlertRows),
+        panelCards: display?.panel_kpi_cards?.length ? display.panel_kpi_cards : [...DEFAULT_PANEL_CARDS],
+        expiryLots: soon,
+        expiryDays: first && first.lots > 0 ? first.up_to_days : null,
+        expiryTotal: first && first.lots > soon.length ? first.lots : 0,
+      };
+    },
+  });
+
+  const summary = triageQuery.data?.summary ?? null;
+  const rows = triageQuery.data?.rows ?? [];
+  const ready = !triageQuery.isPending;
+  const panelCards = triageQuery.data?.panelCards ?? [...DEFAULT_PANEL_CARDS];
+  const expiryLots = triageQuery.data?.expiryLots ?? [];
+  const expiryDays = triageQuery.data?.expiryDays ?? null;
+  const expiryTotal = triageQuery.data?.expiryTotal ?? 0;
 
   const showCard = (code: string) => panelCards.includes(code);
 
