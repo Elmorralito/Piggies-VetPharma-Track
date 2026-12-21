@@ -1,6 +1,6 @@
 [project]
 name = "piggies-vetpharma-track"
-version = "1.0.0"
+version = "2.0.0"
 description = "Workspace for VetPharma Track (isolated Python modules)."
 readme = "README.md"
 license = { text = "MIT" }
