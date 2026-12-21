@@ -1,8 +1,10 @@
 "use client";
 
-
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Select } from "@/components/Select";
-import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, Fragment, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -16,7 +18,7 @@ import {
   type TableColumnDef,
 } from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
 import { formatDateTime } from "@/lib/formatDate";
 import type { SiteRoleGrant } from "@/lib/types";
@@ -145,19 +147,177 @@ export default function AdminUsersPage() {
   const { auth, sites } = useSelectedBin();
   const t = useMessages();
   const { locale } = useLocale();
-  const [users, setUsers] = useState<TenantUser[]>([]);
-  const [roles, setRoles] = useState<RoleDefinition[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const queryClient = useQueryClient();
+  const isAdmin = hasTenantAdmin(auth);
+  const queryKeys = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const usersQueryKey = useMemo(
+    () => queryKeys.resource("admin-users").lists(),
+    [queryKeys],
+  );
+  const rolesQueryKey = useMemo(
+    () => queryKeys.resource("authorization-roles").lists(),
+    [queryKeys],
+  );
+
+  const [mutationError, setMutationError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [openUserId, setOpenUserId] = useState<string | null>(null);
   const [openPanel, setOpenPanel] = useState<RowPanel>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [listBusy, setListBusy] = useState(false);
-  const [activityByUser, setActivityByUser] = useState<Record<string, UserActivityItem[]>>({});
-  const [activityLoadingId, setActivityLoadingId] = useState<string | null>(null);
   const [historyCategory, setHistoryCategory] = useState<ActivityCategory>("all");
   const [historyFrom, setHistoryFrom] = useState("");
   const [historyTo, setHistoryTo] = useState("");
+  const [appliedHistory, setAppliedHistory] = useState<{
+    category: ActivityCategory;
+    from: string;
+    to: string;
+  }>({ category: "all", from: "", to: "" });
+
+  const usersQuery = useQuery({
+    queryKey: usersQueryKey,
+    enabled: isAdmin,
+    queryFn: async () => {
+      const body = await apiFetch<{ items: TenantUser[] }>("admin/users");
+      return body.items ?? [];
+    },
+  });
+
+  const rolesQuery = useQuery({
+    queryKey: rolesQueryKey,
+    enabled: isAdmin,
+    queryFn: () =>
+      apiFetch<RoleDefinition[]>("authorization/roles").catch(() => [] as RoleDefinition[]),
+  });
+
+  const activityQueryKey = useMemo(
+    () =>
+      queryKeys.resource("admin-user-activity").list({
+        userId: openUserId ?? "",
+        category: appliedHistory.category,
+        from: appliedHistory.from,
+        to: appliedHistory.to,
+      }),
+    [appliedHistory.category, appliedHistory.from, appliedHistory.to, openUserId, queryKeys],
+  );
+
+  const activityQuery = useQuery({
+    queryKey: activityQueryKey,
+    enabled: isAdmin && openPanel === "history" && Boolean(openUserId),
+    queryFn: async () => {
+      const body = await apiFetch<{ items: UserActivityItem[] }>(
+        `admin/users/${openUserId}/activity?${buildActivityQuery(appliedHistory)}`,
+      );
+      return body.items ?? [];
+    },
+  });
+
+  const inviteMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { email: string; admin_label: string; send_platform_invite: boolean; password?: string },
+      void
+    >(async (body, idempotencyKey) => {
+      await apiFetch("admin/users", {
+        method: "POST",
+        idempotencyKey,
+        body,
+      });
+    }),
+    onSuccess: async () => {
+      setMessage(t.admin.userInvited);
+      setMutationError(null);
+      await queryClient.invalidateQueries({ queryKey: usersQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+      setMessage(null);
+    },
+  });
+
+  const updateUserMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { userId: string; body: { admin_label?: string; password?: string } },
+      void
+    >(async (vars, idempotencyKey) => {
+      await apiFetch(`admin/users/${vars.userId}`, {
+        method: "PATCH",
+        idempotencyKey,
+        body: vars.body,
+      });
+    }),
+    onSuccess: async () => {
+      setMessage(t.admin.userUpdated);
+      setMutationError(null);
+      await queryClient.invalidateQueries({ queryKey: usersQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+      setMessage(null);
+    },
+    onSettled: () => {
+      setBusyId(null);
+    },
+  });
+
+  const deactivateMutation = useMutation({
+    mutationFn: idempotentMutation<{ userId: string; adminLabel: string }, void>(
+      async (vars, idempotencyKey) => {
+        await apiFetch(`admin/users/${vars.userId}/deactivate`, {
+          method: "POST",
+          idempotencyKey,
+          body: {},
+        });
+      },
+    ),
+    onSuccess: async (_data, vars) => {
+      setMessage(t.admin.userDeactivated.replace("{label}", vars.adminLabel));
+      setMutationError(null);
+      if (openUserId === vars.userId) {
+        setOpenUserId(null);
+        setOpenPanel(null);
+      }
+      await queryClient.invalidateQueries({ queryKey: usersQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+      setMessage(null);
+    },
+    onSettled: () => {
+      setBusyId(null);
+    },
+  });
+
+  const assignMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { user_id: string; role_code: string; site_id: string },
+      void
+    >(async (body, idempotencyKey) => {
+      await apiFetch("authorization/site-role-grants", {
+        method: "POST",
+        idempotencyKey,
+        body,
+      });
+    }),
+    onSuccess: async () => {
+      setMessage(t.admin.assignSuccess);
+      setMutationError(null);
+      await queryClient.invalidateQueries({ queryKey: usersQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+      setMessage(null);
+    },
+  });
+
+  const users = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
+  const roles = rolesQuery.data ?? [];
+  const listBusy = usersQuery.isFetching || rolesQuery.isFetching;
 
   const columns = useMemo<TableColumnDef[]>(
     () => [
@@ -201,30 +361,7 @@ export default function AdminUsersPage() {
   );
   const userPaging = usePagedList(sorted, prefs.pageSize);
 
-  const load = useCallback(async () => {
-    setListBusy(true);
-    try {
-      const [userBody, roleRows] = await Promise.all([
-        apiFetch<{ items: TenantUser[] }>("admin/users"),
-        apiFetch<RoleDefinition[]>("authorization/roles").catch(() => [] as RoleDefinition[]),
-      ]);
-      setUsers(userBody.items ?? []);
-      setRoles(roleRows);
-      setError(null);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setListBusy(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (hasTenantAdmin(auth)) {
-      void load();
-    }
-  }, [auth, load]);
-
-  if (!hasTenantAdmin(auth)) {
+  if (!isAdmin) {
     return (
       <div className="max-w-xl">
         <ErrorPanel
@@ -235,27 +372,16 @@ export default function AdminUsersPage() {
     );
   }
 
-  async function loadActivity(
-    userId: string,
-    filters?: { category: ActivityCategory; from: string; to: string },
-  ) {
-    const applied = filters ?? {
-      category: historyCategory,
-      from: historyFrom,
-      to: historyTo,
-    };
-    setActivityLoadingId(userId);
-    try {
-      const body = await apiFetch<{ items: UserActivityItem[] }>(
-        `admin/users/${userId}/activity?${buildActivityQuery(applied)}`,
-      );
-      setActivityByUser((current) => ({ ...current, [userId]: body.items ?? [] }));
-      setError(null);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setActivityLoadingId(null);
-    }
+  const error =
+    mutationError ??
+    (usersQuery.error
+      ? formatApiError(usersQuery.error)
+      : activityQuery.error
+        ? formatApiError(activityQuery.error)
+        : null);
+
+  function load() {
+    return Promise.all([usersQuery.refetch(), rolesQuery.refetch()]);
   }
 
   function togglePanel(userId: string, panel: Exclude<RowPanel, null>) {
@@ -267,17 +393,21 @@ export default function AdminUsersPage() {
     setOpenUserId(userId);
     setOpenPanel(panel);
     if (panel === "history") {
-      void loadActivity(userId);
+      setAppliedHistory({
+        category: historyCategory,
+        from: historyFrom,
+        to: historyTo,
+      });
     }
   }
 
-  function setHistoryCategoryAndReload(userId: string, category: ActivityCategory) {
+  function setHistoryCategoryAndReload(category: ActivityCategory) {
     setHistoryCategory(category);
-    void loadActivity(userId, { category, from: historyFrom, to: historyTo });
+    setAppliedHistory({ category, from: historyFrom, to: historyTo });
   }
 
-  function applyHistoryDates(userId: string) {
-    void loadActivity(userId, {
+  function applyHistoryDates() {
+    setAppliedHistory({
       category: historyCategory,
       from: historyFrom,
       to: historyTo,
@@ -291,25 +421,17 @@ export default function AdminUsersPage() {
     event.preventDefault();
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
+    const password = String(form.get("password") ?? "");
     try {
-      const password = String(form.get("password") ?? "");
-      await apiFetch("admin/users", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          email: String(form.get("email") ?? "").trim(),
-          admin_label: String(form.get("admin_label") ?? "").trim(),
-          send_platform_invite: true,
-          ...(password ? { password } : {}),
-        },
+      await inviteMutation.mutateAsync({
+        email: String(form.get("email") ?? "").trim(),
+        admin_label: String(form.get("admin_label") ?? "").trim(),
+        send_platform_invite: true,
+        ...(password ? { password } : {}),
       });
-      setMessage(t.admin.userInvited);
-      setError(null);
       formEl.reset();
-      await load();
-    } catch (err) {
-      setError(formatApiError(err));
-      setMessage(null);
+    } catch {
+      // Handled in inviteMutation.onError
     }
   }
 
@@ -321,28 +443,14 @@ export default function AdminUsersPage() {
     const body: { admin_label?: string; password?: string } = {};
     if (adminLabel) body.admin_label = adminLabel;
     if (password) body.password = password;
-    try {
-      setBusyId(userId);
-      await apiFetch(`admin/users/${userId}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
-      setMessage(t.admin.userUpdated);
-      setError(null);
-      await load();
-    } catch (err) {
-      setError(formatApiError(err));
-      setMessage(null);
-    } finally {
-      setBusyId(null);
-    }
+    setBusyId(userId);
+    await updateUserMutation.mutateAsync({ userId, body }).catch(() => undefined);
   }
 
   async function deactivateUser(user: TenantUser) {
     if (!user.is_active) return;
     if (user.id === auth?.user_id) {
-      setError({
+      setMutationError({
         title: t.admin.userDeactivateSelfBlocked,
         guidance: t.admin.userDeactivateSelfBlockedHelp,
       });
@@ -359,33 +467,17 @@ export default function AdminUsersPage() {
     );
     if (typed === null) return;
     if (typed.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
-      setError({
+      setMutationError({
         title: t.admin.userDeactivateEmailMismatch,
         guidance: t.admin.userDeactivateEmailMismatchHelp,
       });
       setMessage(null);
       return;
     }
-    try {
-      setBusyId(user.id);
-      await apiFetch(`admin/users/${user.id}/deactivate`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {},
-      });
-      setMessage(t.admin.userDeactivated.replace("{label}", user.admin_label));
-      setError(null);
-      if (openUserId === user.id) {
-        setOpenUserId(null);
-        setOpenPanel(null);
-      }
-      await load();
-    } catch (err) {
-      setError(formatApiError(err));
-      setMessage(null);
-    } finally {
-      setBusyId(null);
-    }
+    setBusyId(user.id);
+    await deactivateMutation
+      .mutateAsync({ userId: user.id, adminLabel: user.admin_label })
+      .catch(() => undefined);
   }
 
   async function assign(event: FormEvent<HTMLFormElement>) {
@@ -393,22 +485,14 @@ export default function AdminUsersPage() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     try {
-      await apiFetch("authorization/site-role-grants", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          user_id: String(form.get("user_id")),
-          role_code: String(form.get("role_code")),
-          site_id: String(form.get("site_id")),
-        },
+      await assignMutation.mutateAsync({
+        user_id: String(form.get("user_id")),
+        role_code: String(form.get("role_code")),
+        site_id: String(form.get("site_id")),
       });
-      setMessage(t.admin.assignSuccess);
-      setError(null);
       formEl.reset();
-      await load();
-    } catch (err) {
-      setError(formatApiError(err));
-      setMessage(null);
+    } catch {
+      // Handled in assignMutation.onError
     }
   }
 
@@ -600,7 +684,7 @@ export default function AdminUsersPage() {
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setHistoryCategoryAndReload(user.id, value)}
+                    onClick={() => setHistoryCategoryAndReload(value)}
                     className={`border px-2.5 py-1 text-xs ${
                       historyCategory === value
                         ? "border-teal bg-teal/10 text-ink"
@@ -632,15 +716,15 @@ export default function AdminUsersPage() {
                 </label>
                 <button
                   type="button"
-                  onClick={() => applyHistoryDates(user.id)}
+                  onClick={() => applyHistoryDates()}
                   className="border border-line px-3 py-1.5 text-sm text-ink"
                 >
                   {t.admin.userHistoryApplyFilters}
                 </button>
               </div>
-              {activityLoadingId === user.id ? (
+              {activityQuery.isFetching ? (
                 <p className="text-sm text-ink-muted">{t.admin.userHistoryLoading}</p>
-              ) : (activityByUser[user.id] ?? []).length === 0 ? (
+              ) : (activityQuery.data ?? []).length === 0 ? (
                 <p className="text-sm text-ink-muted">
                   {historyFiltersActive
                     ? t.admin.userHistoryEmptyFiltered
@@ -648,7 +732,7 @@ export default function AdminUsersPage() {
                 </p>
               ) : (
                 <ol className="space-y-2 max-h-80 overflow-y-auto">
-                  {(activityByUser[user.id] ?? []).map((item) => (
+                  {(activityQuery.data ?? []).map((item) => (
                     <li
                       key={`${item.kind}-${item.occurred_at}-${item.ref_id ?? ""}`}
                       className="border-l-2 border-teal/40 pl-3 py-1"
@@ -708,7 +792,8 @@ export default function AdminUsersPage() {
           </FormField>
           <button
             type="submit"
-            className="sm:col-span-2 vp-btn-primary px-4 py-2 w-fit"
+            disabled={inviteMutation.isPending}
+            className="sm:col-span-2 vp-btn-primary px-4 py-2 w-fit disabled:opacity-40"
           >
             {t.admin.inviteUser}
           </button>
@@ -758,7 +843,11 @@ export default function AdminUsersPage() {
             ))}
           </Select>
         </FormField>
-        <button type="submit" className="vp-btn-primary px-4 py-2">
+        <button
+          type="submit"
+          disabled={assignMutation.isPending}
+          className="vp-btn-primary px-4 py-2 disabled:opacity-40"
+        >
           {t.admin.assign}
         </button>
       </form>

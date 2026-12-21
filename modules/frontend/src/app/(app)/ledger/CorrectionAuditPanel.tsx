@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -47,9 +49,22 @@ export default function CorrectionAuditPanel() {
   const { locale } = useLocale();
   const { auth, settings } = useSelectedBin();
   const lg = t.ledger;
-  const [items, setItems] = useState<CorrectionAuditHit[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const auditQuery = useQuery({
+    queryKey: keys.resource("ledger-correction-audits").list(),
+    queryFn: async () => {
+      const data = await apiFetch<{ items: CorrectionAuditHit[] }>("ledger/correction-audits", {
+        searchParams: { limit: "100" },
+      });
+      return data.items ?? [];
+    },
+  });
+  const items = useMemo(() => auditQuery.data ?? [], [auditQuery.data]);
+  const loading = auditQuery.isPending;
+  const error = auditQuery.error ? formatApiError(auditQuery.error) : null;
   const fieldTones = useMemo(
     () => mergeCorrectionAuditFieldTones(settings.correction_audit_field_tones),
     [settings.correction_audit_field_tones],
@@ -116,26 +131,6 @@ export default function CorrectionAuditPanel() {
   );
 
   const paging = usePagedList(sorted, prefs.pageSize);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await apiFetch<{ items: CorrectionAuditHit[] }>("ledger/correction-audits", {
-        searchParams: { limit: "100" },
-      });
-      setItems(data.items ?? []);
-      setError(null);
-    } catch (err) {
-      setItems([]);
-      setError(formatApiError(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const renderCell = useCallback(
     (col: TableColumnDef, row: CorrectionAuditHit): ReactNode => {
@@ -208,8 +203,8 @@ export default function CorrectionAuditPanel() {
       refresh={{
         label: t.common.refresh,
         busyLabel: t.common.refreshing,
-        busy: loading,
-        onClick: () => void load(),
+        busy: loading || auditQuery.isFetching,
+        onClick: () => void auditQuery.refetch(),
       }}
     >
       <PrefsTable

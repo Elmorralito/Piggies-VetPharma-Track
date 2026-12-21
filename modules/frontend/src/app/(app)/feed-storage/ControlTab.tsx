@@ -2,12 +2,14 @@
 
 
 import { Select } from "@/components/Select";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { FeedWeightPreview } from "@/components/FeedWeightPreview";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import {
   allowedCountUnitsForBin,
   findBinInTree,
@@ -55,7 +57,19 @@ export function ControlTab({
   const [countItemId, setCountItemId] = useState("");
   const [countQty, setCountQty] = useState("");
   const [countUom, setCountUom] = useState("");
-  const [busy, setBusy] = useState(false);
+
+  const countMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, unknown>((body, idempotencyKey) =>
+      apiFetch("counts/complete", { method: "POST", idempotencyKey, body }),
+    ),
+    onSuccess: () => {
+      setCountQty("");
+      onSuccess(fs.countDone);
+      void onReload();
+    },
+    onError: (err) => onError(formatApiError(err)),
+  });
+  const busy = countMutation.isPending;
 
   useEffect(() => {
     if (bins.length > 0 && !bins.some((b) => b.bin_id === countBinId)) {
@@ -92,33 +106,19 @@ export function ControlTab({
     }
   }, [allowedCountUnits, countUom]);
 
-  async function submitCount(event: FormEvent<HTMLFormElement>) {
+  function submitCount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!countBinId || !countItemId || !countQty || !countUom) return;
-    setBusy(true);
-    try {
-      await apiFetch("counts/complete", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          bin_id: countBinId,
-          lines: [
-            {
-              item_id: countItemId,
-              counted_qty: countQty,
-              quantity_uom: countUom,
-            },
-          ],
+    countMutation.mutate({
+      bin_id: countBinId,
+      lines: [
+        {
+          item_id: countItemId,
+          counted_qty: countQty,
+          quantity_uom: countUom,
         },
-      });
-      setCountQty("");
-      onSuccess(fs.countDone);
-      await onReload();
-    } catch (err) {
-      onError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
+      ],
+    });
   }
 
   return (

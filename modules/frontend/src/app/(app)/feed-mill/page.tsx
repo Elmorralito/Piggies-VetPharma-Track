@@ -2,7 +2,10 @@
 
 
 import { Select } from "@/components/Select";
-import { FormEvent, useEffect, useState } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -10,10 +13,14 @@ import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
+
+const EMPTY_ITEMS: InventoryItem[] = [];
+const EMPTY_RATIONS: Ration[] = [];
+const EMPTY_BATCHES: Batch[] = [];
 
 type Ration = {
   id: string;
@@ -35,82 +42,92 @@ export default function FeedMillPage() {
   const t = useMessages();
   const c = t.common;
   const fm = t.feedMill;
-  const { settings } = useSelectedBin();
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [rations, setRations] = useState<Ration[]>([]);
-  const [batches, setBatches] = useState<Batch[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const { auth, settings } = useSelectedBin();
+  const queryClient = useQueryClient();
+  const queryKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const feedMillResource = useMemo(() => queryKeys.resource("feed-mill"), [queryKeys]);
+  const [actionError, setActionError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function reload() {
-    try {
+  const feedMillQuery = useQuery({
+    queryKey: useMemo(() => feedMillResource.list(), [feedMillResource]),
+    enabled: settings.feed_mill_module_enabled,
+    queryFn: async () => {
       const [itemsPage, r, b] = await Promise.all([
         getInventoryItems(),
         apiFetch<{ items: Ration[] }>("feed-mill/rations", { searchParams: { limit: "50" } }),
         apiFetch<{ items: Batch[] }>("feed-mill/batches", { searchParams: { limit: "50" } }),
       ]);
-      setItems(itemsPage.filter((x) => x.item_class === "feed_ingredient"));
       // List embeds ingredient lines — no per-ration detail fan-out.
-      setRations(r.items ?? []);
-      setBatches(b.items ?? []);
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
+      return {
+        items: itemsPage.filter((x) => x.item_class === "feed_ingredient"),
+        rations: r.items ?? [],
+        batches: b.items ?? [],
+      };
+    },
+  });
 
-  useEffect(() => {
-    if (!settings.feed_mill_module_enabled) return;
-    void reload();
-  }, [settings.feed_mill_module_enabled]);
+  const items = feedMillQuery.data?.items ?? EMPTY_ITEMS;
+  const rations = feedMillQuery.data?.rations ?? EMPTY_RATIONS;
+  const batches = feedMillQuery.data?.batches ?? EMPTY_BATCHES;
+  const error =
+    actionError ?? (feedMillQuery.error ? formatApiError(feedMillQuery.error) : null);
 
-  async function createRation(event: FormEvent<HTMLFormElement>) {
+  const createRationMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, unknown>((body, idempotencyKey) =>
+      apiFetch("feed-mill/rations", { method: "POST", idempotencyKey, body }),
+    ),
+    onSuccess: () => {
+      setActionError(null);
+      setMessage(fm.rationCreated);
+      void queryClient.invalidateQueries({ queryKey: feedMillResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  const createBatchMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, unknown>((body, idempotencyKey) =>
+      apiFetch("feed-mill/batches", { method: "POST", idempotencyKey, body }),
+    ),
+    onSuccess: () => {
+      setActionError(null);
+      setMessage(fm.batchRecorded);
+      void queryClient.invalidateQueries({ queryKey: feedMillResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  function createRation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const pct = String(form.get("pct_inclusion"));
-    try {
-      await apiFetch("feed-mill/rations", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          name: String(form.get("name")),
-          version: Number(form.get("version") || 1),
-          target_stage: String(form.get("target_stage")),
-          lines: [
-            {
-              item_id: String(form.get("item_id")),
-              pct_inclusion: pct,
-            },
-          ],
+    createRationMutation.mutate({
+      name: String(form.get("name")),
+      version: Number(form.get("version") || 1),
+      target_stage: String(form.get("target_stage")),
+      lines: [
+        {
+          item_id: String(form.get("item_id")),
+          pct_inclusion: pct,
         },
-      });
-      setMessage(fm.rationCreated);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+      ],
+    });
   }
 
-  async function createBatch(event: FormEvent<HTMLFormElement>) {
+  function createBatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const producedAt = optionalIsoDateTime(form.get("produced_at"));
-    try {
-      await apiFetch("feed-mill/batches", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          ration_id: String(form.get("ration_id")),
-          lot_code: String(form.get("lot_code")),
-          quantity: String(form.get("quantity")),
-          quantity_uom: String(form.get("quantity_uom")),
-          ...(producedAt ? { produced_at: producedAt } : {}),
-        },
-      });
-      setMessage(fm.batchRecorded);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    createBatchMutation.mutate({
+      ration_id: String(form.get("ration_id")),
+      lot_code: String(form.get("lot_code")),
+      quantity: String(form.get("quantity")),
+      quantity_uom: String(form.get("quantity_uom")),
+      ...(producedAt ? { produced_at: producedAt } : {}),
+    });
   }
 
   if (!settings.feed_mill_module_enabled) {
@@ -152,7 +169,13 @@ export default function FeedMillPage() {
         <FormField label={fm.pctInclusion} description={fm.pctInclusionHelp}>
           <input name="pct_inclusion" required defaultValue="100" placeholder={fm.pctInclusion} className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="vp-btn-primary ">{fm.createRation}</button>
+        <button
+          type="submit"
+          disabled={createRationMutation.isPending}
+          className="vp-btn-primary disabled:opacity-50"
+        >
+          {fm.createRation}
+        </button>
       </form>
 
       <form onSubmit={createBatch} className="grid sm:grid-cols-2 gap-4 vp-panel">
@@ -177,7 +200,13 @@ export default function FeedMillPage() {
         <FormField label="Produced at (optional)" description="Leave blank to use server time (UTC now).">
           <input name="produced_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="sm:col-span-2 vp-btn-primary py-2">{fm.recordBatchButton}</button>
+        <button
+          type="submit"
+          disabled={createBatchMutation.isPending}
+          className="sm:col-span-2 vp-btn-primary py-2 disabled:opacity-50"
+        >
+          {fm.recordBatchButton}
+        </button>
       </form>
 
       <div className="grid sm:grid-cols-2 gap-4">

@@ -1,6 +1,7 @@
 "use client";
 
-
+import { createQueryKeys, withIdempotency } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 import { Select } from "@/components/Select";
 import Link from "next/link";
 import {
@@ -19,7 +20,7 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import { InsightsPhase7Panel } from "./InsightsPhase7Panel";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission, hasTenantAdmin } from "@/lib/acl";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { formatDateTime } from "@/lib/formatDate";
 import {
@@ -127,7 +128,6 @@ export default function AdminInsightsPage() {
   const [tolMode, setTolMode] = useState(settings.tracking_tolerance_mode);
   const [tolValue, setTolValue] = useState(settings.tracking_tolerance_value);
 
-  const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [scopeUserId, setScopeUserId] = useState("");
   const [scope, setScope] = useState<ScopeRow | null>(null);
   const [scopeMode, setScopeMode] = useState<ScopeMode>("inherit_grants");
@@ -135,6 +135,34 @@ export default function AdminInsightsPage() {
   const [ruleValue, setRuleValue] = useState("");
   const [draftRules, setDraftRules] = useState<{ dimension: string; value: string }[]>([]);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
+
+  const usersDirectoryQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource("admin-users")
+        .lists(),
+    [auth.tenant_id, auth.user_id],
+  );
+
+  const usersDirectoryQuery = useQuery({
+    queryKey: usersDirectoryQueryKey,
+    enabled: canScope,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const body = await apiFetch<{ items: DirectoryUser[] }>("admin/users");
+        return (body.items ?? []).filter((user) => user.is_active);
+      } catch {
+        /* directory may be tenant_admin-only; scope still works with a pasted UUID */
+        return [] as DirectoryUser[];
+      }
+    },
+  });
+
+  const users = usersDirectoryQuery.data ?? [];
 
   const byKey = useMemo(() => {
     const map = new Map<string, SettingRow>();
@@ -244,22 +272,6 @@ export default function AdminInsightsPage() {
     };
   }, [reload]);
 
-  useEffect(() => {
-    if (!canScope) return;
-    let live = true;
-    apiFetch<{ items: DirectoryUser[] }>("admin/users")
-      .then((body) => {
-        if (!live) return;
-        setUsers((body.items ?? []).filter((user) => user.is_active));
-      })
-      .catch(() => {
-        /* directory may be tenant_admin-only; scope still works with a pasted UUID */
-      });
-    return () => {
-      live = false;
-    };
-  }, [canScope]);
-
   async function loadScope(userId: string) {
     setScopeUserId(userId);
     setScope(null);
@@ -343,12 +355,17 @@ export default function AdminInsightsPage() {
               continue;
             }
             try {
-              await saveInsightsOverride({
-                key,
-                level: "tenant",
-                value,
-                expected_version: row.tenant?.version ?? null,
-              });
+              await withIdempotency((idempotencyKey) =>
+                saveInsightsOverride(
+                  {
+                    key,
+                    level: "tenant",
+                    value,
+                    expected_version: row.tenant?.version ?? null,
+                  },
+                  idempotencyKey,
+                ),
+              );
               delete catalogStaleTries.current[key];
               savedAny = true;
               await reload();
@@ -389,16 +406,18 @@ export default function AdminInsightsPage() {
             );
             const tol = balanceSnap.tolValue.trim() || "25";
             try {
-              await apiFetch<TenantSettings>("tenant/settings", {
-                method: "PATCH",
-                idempotencyKey: newIdempotencyKey(),
-                body: {
-                  tracking_granularity: balanceSnap.granularity,
-                  tracking_lookback_periods: lookbackN,
-                  tracking_tolerance_mode: balanceSnap.tolMode,
-                  tracking_tolerance_value: tol,
-                },
-              });
+              await withIdempotency((idempotencyKey) =>
+                apiFetch<TenantSettings>("tenant/settings", {
+                  method: "PATCH",
+                  idempotencyKey,
+                  body: {
+                    tracking_granularity: balanceSnap.granularity,
+                    tracking_lookback_periods: lookbackN,
+                    tracking_tolerance_mode: balanceSnap.tolMode,
+                    tracking_tolerance_value: tol,
+                  },
+                }),
+              );
               savedAny = true;
               await refreshSettings();
             } catch (err) {
@@ -488,9 +507,10 @@ export default function AdminInsightsPage() {
 
   useEffect(() => {
     pageLive.current = true;
+    const timers = saveTimers.current;
     return () => {
       pageLive.current = false;
-      for (const timer of Object.values(saveTimers.current)) clearTimeout(timer);
+      for (const timer of Object.values(timers)) clearTimeout(timer);
       if (balanceSaveTimer.current) clearTimeout(balanceSaveTimer.current);
     };
   }, []);
@@ -505,12 +525,17 @@ export default function AdminInsightsPage() {
     try {
       await runExclusive(async () => {
         const value = parseDraftValue(row, overrideValue);
-        await saveInsightsOverride({
-          key: overrideKey,
-          level: overrideLevel,
-          subject: overrideSubject,
-          value,
-        });
+        await withIdempotency((idempotencyKey) =>
+          saveInsightsOverride(
+            {
+              key: overrideKey,
+              level: overrideLevel,
+              subject: overrideSubject,
+              value,
+            },
+            idempotencyKey,
+          ),
+        );
         setOverrideSubject("");
         setOverrideValue("");
         await reload();
@@ -529,7 +554,9 @@ export default function AdminInsightsPage() {
     setMessage(null);
     try {
       await runExclusive(async () => {
-        await revokeInsightsOverride(id, version);
+        await withIdempotency((idempotencyKey) =>
+          revokeInsightsOverride(id, version, idempotencyKey),
+        );
         await reload();
         if (pageLive.current) setMessage(a.insightsOverrideRevoked);
       });
@@ -548,11 +575,17 @@ export default function AdminInsightsPage() {
     setMessage(null);
     try {
       await runExclusive(async () => {
-        const saved = await replaceInsightsScope(scopeUserId, {
-          mode: scopeMode,
-          rules: scopeMode === "restricted" ? draftRules : [],
-          expected_version: scope?.version ?? 0,
-        });
+        const saved = await withIdempotency((idempotencyKey) =>
+          replaceInsightsScope(
+            scopeUserId,
+            {
+              mode: scopeMode,
+              rules: scopeMode === "restricted" ? draftRules : [],
+              expected_version: scope?.version ?? 0,
+            },
+            idempotencyKey,
+          ),
+        );
         if (!pageLive.current) return;
         setScope(saved);
         setScopeMode(saved.mode as ScopeMode);

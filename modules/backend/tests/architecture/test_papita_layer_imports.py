@@ -16,12 +16,8 @@ _PACKAGE = "piggies_vetpharma_track"
 _ROOT = Path(__file__).resolve().parents[2] / "src" / _PACKAGE
 
 # (path relative to the package root, imported module) -> why it is still allowed.
-_EXEMPTIONS: dict[tuple[str, str], str] = {
-    (
-        "application/use_cases/receipt_ai_assist_feedback.py",
-        "piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence",
-    ): "use case queries the feedback ORM directly; needs a repository port",
-}
+# Empty after closing the receipt AI-assist feedback ORM import via a repository port.
+_EXEMPTIONS: dict[tuple[str, str], str] = {}
 
 
 def _forbidden() -> dict[str, list[str]]:

@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
+import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch } from "@/lib/api";
 
@@ -43,33 +46,23 @@ const STATUS_TONE: Record<string, string> = {
 export function PanelSituation() {
   const copy = useMessages().insights;
   const { locale } = useLocale();
+  const { auth } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const [grain, setGrain] = useState<"site" | "barn">("site");
-  const [rows, setRows] = useState<StockRow[]>([]);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    let live = true;
-    setReady(false);
-    setFailed(false);
-    apiFetch<StockBody>("insights/stock", {
-      searchParams: { group_by: grain, limit: "12" },
-    })
-      .then((body) => {
-        if (!live) return;
-        setRows(body.rows ?? []);
-        setReady(true);
-      })
-      .catch(() => {
-        if (!live) return;
-        setRows([]);
-        setFailed(true);
-        setReady(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [grain]);
+  const situationQuery = useQuery({
+    queryKey: [...keys.resource("insights-stock").list(), grain],
+    queryFn: () =>
+      apiFetch<StockBody>("insights/stock", {
+        searchParams: { group_by: grain, limit: "12" },
+      }),
+  });
+  const rows = situationQuery.data?.rows ?? [];
+  const ready = !situationQuery.isPending;
+  const failed = situationQuery.isError;
 
   const tag = locale === "es_LATAM" ? "es-CO" : "en-US";
   const qty = (value: string | null) =>

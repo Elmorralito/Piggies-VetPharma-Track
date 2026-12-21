@@ -2,7 +2,9 @@
 
 
 import { Select } from "@/components/Select";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -35,12 +37,12 @@ export default function FeedStoragePage() {
   const [siteId, setSiteId] = useState("");
   const [barnId, setBarnId] = useState("");
   const [windowDays, setWindowDays] = useState(30);
-  const [summary, setSummary] = useState<FeedStorageSummary | null>(null);
-  const [signals, setSignals] = useState<FeedControlSignals | null>(null);
-  const [units, setUnits] = useState<UnitOption[]>([]);
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ title: string; guidance: string } | null>(null);
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
 
   const activeSites = useMemo(() => sites.filter((s) => s.is_active), [sites]);
 
@@ -71,9 +73,10 @@ export default function FeedStoragePage() {
     }
   }, [barnId, selectedSiteNode]);
 
-  const reload = useCallback(async () => {
-    if (!siteId) return;
-    try {
+  const feedStorageQuery = useQuery({
+    queryKey: [...keys.resource("feed-storage").detail(siteId || "none"), barnId, windowDays],
+    enabled: Boolean(siteId),
+    queryFn: async () => {
       const [sumRes, sigRes, itemsRes, uomRes] = await Promise.all([
         apiFetch<FeedStorageSummary>("feed-storage/summary", {
           searchParams: {
@@ -89,21 +92,27 @@ export default function FeedStoragePage() {
           },
         }),
         getInventoryItems(),
-        apiFetch<{ items: UnitOption[] }>("uom/units").catch(() => ({ items: [] })),
+        apiFetch<{ items: UnitOption[] }>("uom/units").catch(() => ({ items: [] as UnitOption[] })),
       ]);
-      setSummary(sumRes);
-      setSignals(sigRes);
-      setItems(itemsRes);
-      setUnits(uomRes.items ?? []);
-      setError(null);
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }, [barnId, siteId, windowDays]);
+      return {
+        summary: sumRes,
+        signals: sigRes,
+        items: itemsRes as InventoryItem[],
+        units: uomRes.items ?? [],
+      };
+    },
+  });
 
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const reload = async () => {
+    await feedStorageQuery.refetch();
+  };
+
+  const summary = feedStorageQuery.data?.summary ?? null;
+  const signals = feedStorageQuery.data?.signals ?? null;
+  const units = feedStorageQuery.data?.units ?? [];
+  const items = feedStorageQuery.data?.items ?? [];
+  const error =
+    actionError ?? (feedStorageQuery.error ? formatApiError(feedStorageQuery.error) : null);
 
   const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const feedItems = useMemo(
@@ -279,7 +288,7 @@ export default function FeedStoragePage() {
               onClick={() => {
                 setTab(id);
                 setMessage(null);
-                setError(null);
+                setActionError(null);
               }}
               className={`px-3.5 py-2 text-sm font-medium rounded-sm border transition-colors ${
                 active
@@ -303,9 +312,9 @@ export default function FeedStoragePage() {
           itemsById={itemsById}
           canTransfer={canTransfer}
           onReload={reload}
-          onError={setError}
+          onError={setActionError}
           onSuccess={(m) => {
-            setError(null);
+            setActionError(null);
             setMessage(m);
           }}
         />
@@ -316,9 +325,9 @@ export default function FeedStoragePage() {
           units={units}
           itemsById={itemsById}
           onReload={reload}
-          onError={setError}
+          onError={setActionError}
           onSuccess={(m) => {
-            setError(null);
+            setActionError(null);
             setMessage(m);
           }}
         />
@@ -331,9 +340,9 @@ export default function FeedStoragePage() {
           itemsById={itemsById}
           fefoEnabled={settings.fefo_consume_enabled !== false}
           onReload={reload}
-          onError={setError}
+          onError={setActionError}
           onSuccess={(m) => {
-            setError(null);
+            setActionError(null);
             setMessage(m);
           }}
         />
@@ -348,9 +357,9 @@ export default function FeedStoragePage() {
           feedItems={feedItems}
           itemsById={itemsById}
           onReload={reload}
-          onError={setError}
+          onError={setActionError}
           onSuccess={(m) => {
-            setError(null);
+            setActionError(null);
             setMessage(m);
           }}
         />

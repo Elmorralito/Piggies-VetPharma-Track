@@ -4,6 +4,9 @@
 import { Select } from "@/components/Select";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FormEvent,
   Fragment,
@@ -38,7 +41,7 @@ import {
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasTenantAdmin } from "@/lib/acl";
 import { saveCustomCode, useCustomCodes } from "@/lib/customCodes";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { formatDateTime } from "@/lib/formatDate";
 import { stageLabel, stageLabelForCode, type ProductionStage } from "@/lib/productionStage";
@@ -266,6 +269,10 @@ export default function CatalogClient() {
   const tablePrefsLabels = t.tablePrefs;
   const tablePaginationLabels = t.tablePagination;
   const { auth } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab = resolveTab(searchParams.get("tab"));
@@ -275,7 +282,22 @@ export default function CatalogClient() {
   const tagFilter = (searchParams.get("tag") ?? "").trim().toLowerCase();
   const deferredQuery = useDeferredValue(query);
   const queryNorm = deferredQuery.trim().toLowerCase();
-  const [tenantTags, setTenantTags] = useState<string[]>([]);
+  const stagesQuery = useQuery({
+    queryKey: keys.resource("production-stages").list(),
+    queryFn: async () => {
+      const data = await apiFetch<{ items: ProductionStage[] }>("production-stages");
+      return data.items ?? [];
+    },
+  });
+  const tagsQuery = useQuery({
+    queryKey: keys.resource("product-tags").list(),
+    queryFn: async () => {
+      const data = await apiFetch<{ tags: string[] }>("products/tags");
+      return data.tags ?? [];
+    },
+  });
+  const stages = useMemo(() => stagesQuery.data ?? [], [stagesQuery.data]);
+  const tenantTags = useMemo(() => tagsQuery.data ?? [], [tagsQuery.data]);
 
   const productColumns = useMemo<TableColumnDef[]>(
     () => [
@@ -343,16 +365,12 @@ export default function CatalogClient() {
     userId: auth.user_id,
   });
 
-  const [products, setProducts] = useState<ReferenceProduct[]>([]);
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  /** Active products for create dropdowns / name checks (loaded on demand). */
-  const [productOptions, setProductOptions] = useState<ReferenceProduct[]>([]);
   const [detailExtras, setDetailExtras] = useState<Record<string, ReferenceProduct>>({});
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [units, setUnits] = useState<{ code: string; name: string; type_code: string }[]>([]);
-  const [stages, setStages] = useState<ProductionStage[]>([]);
   const [createFormResetKey, setCreateFormResetKey] = useState(0);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  useEffect(() => {
+    if (stagesQuery.error) setError(formatApiError(stagesQuery.error));
+  }, [stagesQuery.error]);
   const [message, setMessage] = useState<string | null>(null);
   const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
   const registrationRef = useRef<HTMLDivElement | null>(null);
@@ -393,16 +411,233 @@ export default function CatalogClient() {
   const [busyItemEdit, setBusyItemEdit] = useState(false);
   const [detailStack, setDetailStack] = useState<DetailTarget[]>([]);
   /** Cursor used to fetch the current products page (`null` = first page). */
-  const [productPageCursor, setProductPageCursor] = useState<string | null>(null);
-  const [productPrevCursors, setProductPrevCursors] = useState<(string | null)[]>([]);
-  const [productNextCursor, setProductNextCursor] = useState<string | null>(null);
-  const [itemPageCursor, setItemPageCursor] = useState<string | null>(null);
-  const [itemPrevCursors, setItemPrevCursors] = useState<(string | null)[]>([]);
-  const [itemNextCursor, setItemNextCursor] = useState<string | null>(null);
-  const [listBusy, setListBusy] = useState(false);
+  const queryClient = useQueryClient();
+  const productsResource = useMemo(() => keys.resource("catalog-products"), [keys]);
+  const itemsResource = useMemo(() => keys.resource("catalog-items"), [keys]);
+  const productOptionsKey = useMemo(
+    () => keys.resource("catalog-product-options").list({ limit: 200, includeInactive: false }),
+    [keys],
+  );
+  const suppliersKey = useMemo(() => keys.resource("catalog-suppliers").list(), [keys]);
+  const unitsKey = useMemo(() => keys.resource("catalog-units").list(), [keys]);
+
+  // Cursor paging state. `sig` records which filter set the cursors belong to so a stale
+  // cursor is never sent with new filters (the reset effect below catches up after render).
+  const productListSig = [productPrefs.pageSize, queryNorm, tagFilter, classSeed ?? "", tab, view].join("|");
+  const itemListSig = [itemPrefs.pageSize, queryNorm, tagFilter, supplierSeed ?? "", tab, view].join("|");
+  type CursorPaging = { sig: string; cursor: string | null; prev: (string | null)[] };
+  const [productPaging, setProductPaging] = useState<CursorPaging>({
+    sig: productListSig,
+    cursor: null,
+    prev: [],
+  });
+  const [itemPaging, setItemPaging] = useState<CursorPaging>({
+    sig: itemListSig,
+    cursor: null,
+    prev: [],
+  });
+  /** Cursor used to fetch the current products page (`null` = first page). */
+  const productPageCursor = productPaging.sig === productListSig ? productPaging.cursor : null;
+  const productPrevCursors = useMemo(
+    () => (productPaging.sig === productListSig ? productPaging.prev : []),
+    [productPaging, productListSig],
+  );
+  const itemPageCursor = itemPaging.sig === itemListSig ? itemPaging.cursor : null;
+  const itemPrevCursors = useMemo(
+    () => (itemPaging.sig === itemListSig ? itemPaging.prev : []),
+    [itemPaging, itemListSig],
+  );
+
+  useEffect(() => {
+    setProductPaging((cur) =>
+      cur.sig === productListSig ? cur : { sig: productListSig, cursor: null, prev: [] },
+    );
+  }, [productListSig]);
+  useEffect(() => {
+    setItemPaging((cur) =>
+      cur.sig === itemListSig ? cur : { sig: itemListSig, cursor: null, prev: [] },
+    );
+  }, [itemListSig]);
+
+  const browseProducts = tab === "browse" && view === "products";
+  const browseItems = tab === "browse" && view === "items";
+  const needsLookups = tab === "create" || browseItems;
+
+  const productsQuery = useQuery({
+    queryKey: productsResource.list({
+      cursor: productPageCursor,
+      pageSize: productPrefs.pageSize,
+      queryNorm,
+      tagFilter,
+      classSeed,
+    }),
+    queryFn: async ({ signal }) => {
+      const data = await apiFetch<{ items: ReferenceProduct[]; next_cursor: string | null }>(
+        "products",
+        {
+          signal,
+          searchParams: {
+            limit: String(productPrefs.pageSize),
+            include_inactive: "true",
+            ...(productPageCursor ? { cursor: productPageCursor } : {}),
+            ...(queryNorm ? { q: deferredQuery.trim() } : {}),
+            ...(tagFilter ? { tag: tagFilter } : {}),
+          },
+        },
+      );
+      return { rows: data.items ?? [], nextCursor: data.next_cursor ?? null };
+    },
+    enabled: browseProducts,
+    placeholderData: keepPreviousData,
+  });
+  const itemsQuery = useQuery({
+    queryKey: itemsResource.list({
+      cursor: itemPageCursor,
+      pageSize: itemPrefs.pageSize,
+      queryNorm,
+      tagFilter,
+      supplierSeed,
+    }),
+    queryFn: async ({ signal }) => {
+      const data = await apiFetch<{ items: InventoryItem[]; next_cursor: string | null }>(
+        "items",
+        {
+          signal,
+          searchParams: {
+            limit: String(itemPrefs.pageSize),
+            include_inactive: "true",
+            ...(itemPageCursor ? { cursor: itemPageCursor } : {}),
+            ...(queryNorm ? { q: deferredQuery.trim() } : {}),
+            ...(tagFilter ? { tag: tagFilter } : {}),
+          },
+        },
+      );
+      return { rows: data.items ?? [], nextCursor: data.next_cursor ?? null };
+    },
+    enabled: browseItems,
+    placeholderData: keepPreviousData,
+  });
+  /** Active products for create dropdowns / name checks (loaded on demand). */
+  const productOptionsQuery = useQuery({
+    queryKey: productOptionsKey,
+    queryFn: async () => {
+      const data = await apiFetch<{ items: ReferenceProduct[] }>("products", {
+        searchParams: { limit: "200", include_inactive: "false" },
+      });
+      return data.items ?? [];
+    },
+    enabled: needsLookups,
+    placeholderData: keepPreviousData,
+  });
+  const suppliersQuery = useQuery({
+    queryKey: suppliersKey,
+    queryFn: async (): Promise<Supplier[]> => {
+      const rows = await getSuppliers();
+      return rows
+        .filter((s) => s.is_active !== false)
+        .map((s) => ({ id: s.id, code: s.code, name: s.name, is_active: s.is_active !== false }));
+    },
+    enabled: needsLookups,
+    placeholderData: keepPreviousData,
+  });
+  const unitsQuery = useQuery({
+    queryKey: unitsKey,
+    queryFn: async () => {
+      const data = await apiFetch<{ items: { code: string; name: string; type_code: string }[] }>(
+        "uom/units",
+      );
+      return data.items ?? [];
+    },
+    enabled: tab === "create",
+    placeholderData: keepPreviousData,
+  });
+
+  const products = useMemo<ReferenceProduct[]>(() => {
+    const rows = productsQuery.data?.rows ?? [];
+    return classSeed ? rows.filter((row) => row.item_class === classSeed) : rows;
+  }, [productsQuery.data, classSeed]);
+  const items = useMemo<InventoryItem[]>(() => {
+    const rows = itemsQuery.data?.rows ?? [];
+    return supplierSeed ? rows.filter((row) => row.supplier_id === supplierSeed) : rows;
+  }, [itemsQuery.data, supplierSeed]);
+  const productNextCursor = productsQuery.data?.nextCursor ?? null;
+  const itemNextCursor = itemsQuery.data?.nextCursor ?? null;
+  const productOptions = useMemo(() => productOptionsQuery.data ?? [], [productOptionsQuery.data]);
+  const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data]);
+  const units = useMemo(() => unitsQuery.data ?? [], [unitsQuery.data]);
+  const listBusy = view === "products" ? productsQuery.isFetching : itemsQuery.isFetching;
+
+  useEffect(() => {
+    if (productsQuery.error && !isAbortError(productsQuery.error)) {
+      setError(formatApiError(productsQuery.error));
+    }
+  }, [productsQuery.error]);
+  useEffect(() => {
+    if (itemsQuery.error && !isAbortError(itemsQuery.error)) {
+      setError(formatApiError(itemsQuery.error));
+    }
+  }, [itemsQuery.error]);
+  useEffect(() => {
+    const lookupError = productOptionsQuery.error ?? suppliersQuery.error ?? unitsQuery.error;
+    if (lookupError && !isAbortError(lookupError)) setError(formatApiError(lookupError));
+  }, [productOptionsQuery.error, suppliersQuery.error, unitsQuery.error]);
+
+  /** Mark catalog list queries stale after writes (apiFetch already dropped its GET cache). */
+  const invalidateProducts = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: productsResource.all }),
+    [queryClient, productsResource],
+  );
+  const invalidateItems = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: itemsResource.all }),
+    [queryClient, itemsResource],
+  );
+
+  /** Patch the cached create-dropdown list; no-op until it has loaded. */
+  const addProductOption = useCallback(
+    (created: ReferenceProduct) =>
+      queryClient.setQueryData<ReferenceProduct[]>(productOptionsKey, (prev) =>
+        prev === undefined || prev.some((p) => p.id === created.id) ? prev : [created, ...prev],
+      ),
+    [queryClient, productOptionsKey],
+  );
+  const removeProductOption = useCallback(
+    (id: string) =>
+      queryClient.setQueryData<ReferenceProduct[]>(productOptionsKey, (prev) =>
+        prev === undefined ? prev : prev.filter((p) => p.id !== id),
+      ),
+    [queryClient, productOptionsKey],
+  );
   const [createBusy, setCreateBusy] = useState<"product" | "item" | null>(null);
+  const createProductMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, ReferenceProduct>((body, idempotencyKey) =>
+      apiFetch<ReferenceProduct>("products", { method: "POST", idempotencyKey, body }),
+    ),
+  });
+  const updateProductMutation = useMutation({
+    mutationFn: idempotentMutation<{ id: string; body: Record<string, unknown> }, ReferenceProduct>(
+      ({ id, body }, idempotencyKey) =>
+        apiFetch<ReferenceProduct>(`products/${id}`, { method: "PATCH", idempotencyKey, body }),
+    ),
+  });
+  const createItemMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, InventoryItem>((body, idempotencyKey) =>
+      apiFetch<InventoryItem>("items", { method: "POST", idempotencyKey, body }),
+    ),
+  });
+  const updateItemMutation = useMutation({
+    mutationFn: idempotentMutation<{ id: string; body: Record<string, unknown> }, InventoryItem>(
+      ({ id, body }, idempotencyKey) =>
+        apiFetch<InventoryItem>(`items/${id}`, { method: "PATCH", idempotencyKey, body }),
+    ),
+  });
+  // Product and item deletes share one path: a plain DELETE, or a DELETE with replacement_id.
+  const deleteCatalogMutation = useMutation({
+    mutationFn: idempotentMutation<{ path: string; searchParams?: Record<string, string> }, unknown>(
+      ({ path, searchParams }, idempotencyKey) =>
+        apiFetch(path, { method: "DELETE", idempotencyKey, ...(searchParams ? { searchParams } : {}) }),
+    ),
+  });
   const createLock = useRef(false);
-  const listAbort = useRef<AbortController | null>(null);
 
   const replaceCatalogParams = useCallback(
     (patch: { tab?: CatalogTab; view?: CatalogView; q?: string | null; tag?: string | null }) => {
@@ -616,109 +851,9 @@ export default function CatalogClient() {
         : "border-line/80 text-ink-muted hover:text-ink hover:bg-teal-soft/40"
     }`;
 
-  const loadProductPage = useCallback(
-    async (cursor: string | null) => {
-      listAbort.current?.abort();
-      const controller = new AbortController();
-      listAbort.current = controller;
-      setListBusy(true);
-      try {
-        const data = await apiFetch<{ items: ReferenceProduct[]; next_cursor: string | null }>(
-          "products",
-          {
-            signal: controller.signal,
-            searchParams: {
-              limit: String(productPrefs.pageSize),
-              include_inactive: "true",
-              ...(cursor ? { cursor } : {}),
-              ...(queryNorm ? { q: deferredQuery.trim() } : {}),
-              ...(tagFilter ? { tag: tagFilter } : {}),
-            },
-          },
-        );
-        if (controller.signal.aborted) return;
-        const rows = data.items ?? [];
-        setProducts(classSeed ? rows.filter((row) => row.item_class === classSeed) : rows);
-        setProductPageCursor(cursor);
-        setProductNextCursor(data.next_cursor ?? null);
-      } catch (err) {
-        if (controller.signal.aborted || isAbortError(err)) return;
-        throw err;
-      } finally {
-        if (listAbort.current === controller) setListBusy(false);
-      }
-    },
-    [classSeed, deferredQuery, productPrefs.pageSize, queryNorm, tagFilter],
-  );
-
-  const loadItemPage = useCallback(
-    async (cursor: string | null) => {
-      listAbort.current?.abort();
-      const controller = new AbortController();
-      listAbort.current = controller;
-      setListBusy(true);
-      try {
-        const data = await apiFetch<{ items: InventoryItem[]; next_cursor: string | null }>(
-          "items",
-          {
-            signal: controller.signal,
-            searchParams: {
-              limit: String(itemPrefs.pageSize),
-              include_inactive: "true",
-              ...(cursor ? { cursor } : {}),
-              ...(queryNorm ? { q: deferredQuery.trim() } : {}),
-              ...(tagFilter ? { tag: tagFilter } : {}),
-            },
-          },
-        );
-        if (controller.signal.aborted) return;
-        const rows = data.items ?? [];
-        setItems(supplierSeed ? rows.filter((row) => row.supplier_id === supplierSeed) : rows);
-        setItemPageCursor(cursor);
-        setItemNextCursor(data.next_cursor ?? null);
-      } catch (err) {
-        if (controller.signal.aborted || isAbortError(err)) return;
-        throw err;
-      } finally {
-        if (listAbort.current === controller) setListBusy(false);
-      }
-    },
-    [deferredQuery, itemPrefs.pageSize, queryNorm, supplierSeed, tagFilter],
-  );
-
-  async function reloadProductOptions() {
-    const data = await apiFetch<{ items: ReferenceProduct[] }>("products", {
-      searchParams: { limit: "200", include_inactive: "false" },
-    });
-    setProductOptions(data.items ?? []);
-  }
-
-  async function reloadSuppliers() {
-    const items = await getSuppliers();
-    setSuppliers(items.filter((s) => s.is_active !== false).map((s) => ({ id: s.id, code: s.code, name: s.name, is_active: s.is_active !== false })));
-  }
-
-  async function reloadUnits() {
-    const data = await apiFetch<{ items: { code: string; name: string; type_code: string }[] }>(
-      "uom/units",
-    );
-    setUnits(data.items ?? []);
-  }
-
-  async function reloadStages() {
-    const data = await apiFetch<{ items: ProductionStage[] }>("production-stages");
-    setStages(data.items ?? []);
-  }
-
   async function reloadTenantTags() {
-    const data = await apiFetch<{ tags: string[] }>("products/tags");
-    setTenantTags(data.tags ?? []);
+    await tagsQuery.refetch();
   }
-
-  useEffect(() => {
-    void reloadStages().catch((err) => setError(formatApiError(err)));
-    void reloadTenantTags().catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     setSearchDraft(query);
@@ -735,69 +870,6 @@ export default function CatalogClient() {
     }, 180);
     return () => window.clearTimeout(handle);
   }, [tab, view, searchDraft, query, replaceCatalogParams]);
-
-  // Browse products: one page sized by table prefs (cursor API).
-  useEffect(() => {
-    if (tab !== "browse" || view !== "products") return;
-    let cancelled = false;
-    setProductPrevCursors([]);
-    void loadProductPage(null).catch((err) => {
-      if (cancelled) return;
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      setError(formatApiError(err));
-    });
-    return () => {
-      cancelled = true;
-      listAbort.current?.abort();
-    };
-  }, [tab, view, loadProductPage]);
-
-  // Browse items: same; also warm product lookup for the reference column.
-  useEffect(() => {
-    if (tab !== "browse" || view !== "items") return;
-    let cancelled = false;
-    setItemPrevCursors([]);
-    void (async () => {
-      try {
-        await Promise.all([
-          loadItemPage(null),
-          productOptions.length === 0 ? reloadProductOptions() : Promise.resolve(),
-          suppliers.length === 0 ? reloadSuppliers() : Promise.resolve(),
-        ]);
-      } catch (err) {
-        if (cancelled) return;
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(formatApiError(err));
-      }
-    })();
-    return () => {
-      cancelled = true;
-      listAbort.current?.abort();
-    };
-    // productOptions/suppliers lengths intentionally omitted — warm once when empty
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, view, loadItemPage]);
-
-  // Create tab: dropdown options only when needed (skip on browse-first visits).
-  useEffect(() => {
-    if (tab !== "create") return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        await Promise.all([
-          productOptions.length === 0 ? reloadProductOptions() : Promise.resolve(),
-          suppliers.length === 0 ? reloadSuppliers() : Promise.resolve(),
-          units.length === 0 ? reloadUnits() : Promise.resolve(),
-        ]);
-      } catch (err) {
-        if (!cancelled) setError(formatApiError(err));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
 
   useEffect(() => {
     if (!registration) return;
@@ -819,28 +891,40 @@ export default function CatalogClient() {
 
   function goProductNext() {
     if (!productNextCursor || listBusy) return;
-    setProductPrevCursors((stack) => [...stack, productPageCursor]);
-    void loadProductPage(productNextCursor).catch((err) => setError(formatApiError(err)));
+    setProductPaging({
+      sig: productListSig,
+      cursor: productNextCursor,
+      prev: [...productPrevCursors, productPageCursor],
+    });
   }
 
   function goProductPrev() {
     if (productPrevCursors.length === 0 || listBusy) return;
     const prev = productPrevCursors[productPrevCursors.length - 1] ?? null;
-    setProductPrevCursors((stack) => stack.slice(0, -1));
-    void loadProductPage(prev).catch((err) => setError(formatApiError(err)));
+    setProductPaging({
+      sig: productListSig,
+      cursor: prev,
+      prev: productPrevCursors.slice(0, -1),
+    });
   }
 
   function goItemNext() {
     if (!itemNextCursor || listBusy) return;
-    setItemPrevCursors((stack) => [...stack, itemPageCursor]);
-    void loadItemPage(itemNextCursor).catch((err) => setError(formatApiError(err)));
+    setItemPaging({
+      sig: itemListSig,
+      cursor: itemNextCursor,
+      prev: [...itemPrevCursors, itemPageCursor],
+    });
   }
 
   function goItemPrev() {
     if (itemPrevCursors.length === 0 || listBusy) return;
     const prev = itemPrevCursors[itemPrevCursors.length - 1] ?? null;
-    setItemPrevCursors((stack) => stack.slice(0, -1));
-    void loadItemPage(prev).catch((err) => setError(formatApiError(err)));
+    setItemPaging({
+      sig: itemListSig,
+      cursor: prev,
+      prev: itemPrevCursors.slice(0, -1),
+    });
   }
 
   async function onCreateProduct(event: FormEvent<HTMLFormElement>) {
@@ -902,11 +986,7 @@ export default function CatalogClient() {
       };
     }
     try {
-      const created = await apiFetch<ReferenceProduct>("products", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      const created = await createProductMutation.mutateAsync(body);
       if (customCode) await saveCustomCode("reference_product", created.id, customCode);
       void productCustomCodes.reload();
       formEl.reset();
@@ -916,13 +996,9 @@ export default function CatalogClient() {
       setRegistration({ kind: "product", code: created.code, name: created.name });
       void reloadTenantTags().catch(() => undefined);
       setDetailExtras((prev) => ({ ...prev, [created.id]: created }));
-      setProductOptions((prev) =>
-        prev.some((p) => p.id === created.id) ? prev : [created, ...prev],
-      );
-      setProducts((prev) =>
-        prev.some((p) => p.id === created.id) ? prev : [created, ...prev],
-      );
-      setProductPrevCursors([]);
+      addProductOption(created);
+      setProductPaging({ sig: productListSig, cursor: null, prev: [] });
+      void invalidateProducts();
     } catch (err) {
       if (!isAbortError(err)) setError(formatApiError(err));
     } finally {
@@ -989,16 +1065,12 @@ export default function CatalogClient() {
       };
     }
     try {
-      const updated = await apiFetch<ReferenceProduct>(`products/${product.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      const updated = await updateProductMutation.mutateAsync({ id: product.id, body });
       setDetailExtras((prev) => ({ ...prev, [updated.id]: updated }));
       setMessage(cat.productUpdated);
       setEditProductId(null);
       await Promise.all([
-        loadProductPage(productPageCursor),
+        invalidateProducts(),
         reloadTenantTags().catch(() => undefined),
       ]);
     } catch (err) {
@@ -1042,11 +1114,7 @@ export default function CatalogClient() {
       if (sackWeight) body.sack_weight = sackWeight;
     }
     try {
-      const created = await apiFetch<InventoryItem>("items", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      const created = await createItemMutation.mutateAsync(body);
       if (customCode) await saveCustomCode("inventory_item", created.id, customCode);
       void itemCustomCodes.reload();
       formEl.reset();
@@ -1063,10 +1131,8 @@ export default function CatalogClient() {
         presentation: created.presentation?.trim() || undefined,
         supplierLabel: supplier ? `${supplier.code} — ${supplier.name}` : undefined,
       });
-      setItems((prev) =>
-        prev.some((item) => item.id === created.id) ? prev : [created, ...prev],
-      );
-      setItemPrevCursors([]);
+      setItemPaging({ sig: itemListSig, cursor: null, prev: [] });
+      void invalidateItems();
     } catch (err) {
       if (!isAbortError(err)) setError(formatApiError(err));
     } finally {
@@ -1094,14 +1160,10 @@ export default function CatalogClient() {
       else body.clear_sack_weight = true;
     }
     try {
-      await apiFetch<InventoryItem>(`items/${item.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      await updateItemMutation.mutateAsync({ id: item.id, body });
       setMessage(cat.itemUpdated);
       setEditItem(null);
-      await loadItemPage(itemPageCursor);
+      await invalidateItems();
     } catch (err) {
       setError(formatApiError(err));
     } finally {
@@ -1160,7 +1222,8 @@ export default function CatalogClient() {
     if (kind === "product") {
       setRepoint({ kind: "product", source: source as ReferenceProduct, impact });
       setRepointCandidatesLoading(true);
-      void reloadProductOptions()
+      void productOptionsQuery
+        .refetch()
         .catch(() => undefined)
         .finally(() => setRepointCandidatesLoading(false));
     } else {
@@ -1210,13 +1273,10 @@ export default function CatalogClient() {
     if (!window.confirm(cat.confirmDeleteItem.replace("{label}", label))) return;
     setError(null);
     try {
-      await apiFetch(`items/${item.id}`, {
-        method: "DELETE",
-        idempotencyKey: newIdempotencyKey(),
-      });
+      await deleteCatalogMutation.mutateAsync({ path: `items/${item.id}` });
       setMessage(cat.itemDeleted);
       if (detailItem?.id === item.id) closeDetail();
-      await loadItemPage(itemPageCursor);
+      await invalidateItems();
     } catch (err) {
       if (err instanceof ApiClientError && err.errorCode === "CATALOG_IN_USE") {
         openCatalogInUse("item", item, err);
@@ -1233,15 +1293,12 @@ export default function CatalogClient() {
     setError(null);
     setRegistration(null);
     try {
-      await apiFetch(`products/${product.id}`, {
-        method: "DELETE",
-        idempotencyKey: newIdempotencyKey(),
-      });
+      await deleteCatalogMutation.mutateAsync({ path: `products/${product.id}` });
       setMessage(cat.productDeleted);
       setEditProductId(null);
       if (detailProduct?.id === product.id) closeDetail();
-      await loadProductPage(productPageCursor);
-      setProductOptions((prev) => prev.filter((p) => p.id !== product.id));
+      removeProductOption(product.id);
+      await invalidateProducts();
     } catch (err) {
       if (err instanceof ApiClientError && err.errorCode === "CATALOG_IN_USE") {
         openCatalogInUse("product", product, err);
@@ -1360,29 +1417,27 @@ export default function CatalogClient() {
     const replacementId = repointReplacementId;
     try {
       if (sourceSnapshot.kind === "product") {
-        await apiFetch(`products/${sourceSnapshot.source.id}`, {
-          method: "DELETE",
-          idempotencyKey: newIdempotencyKey(),
+        await deleteCatalogMutation.mutateAsync({
+          path: `products/${sourceSnapshot.source.id}`,
           searchParams: { replacement_id: replacementId },
         });
         setMessage(cat.productRepointedDeleted);
         setEditProductId(null);
         if (detailProduct?.id === sourceSnapshot.source.id) closeDetail();
-        await loadProductPage(productPageCursor);
-        setProductOptions((prev) => prev.filter((p) => p.id !== sourceSnapshot.source.id));
+        removeProductOption(sourceSnapshot.source.id);
         await Promise.all([
-          loadItemPage(itemPageCursor),
+          invalidateProducts(),
+          invalidateItems(),
           reloadTenantTags().catch(() => undefined),
         ]);
       } else {
-        await apiFetch(`items/${sourceSnapshot.source.id}`, {
-          method: "DELETE",
-          idempotencyKey: newIdempotencyKey(),
+        await deleteCatalogMutation.mutateAsync({
+          path: `items/${sourceSnapshot.source.id}`,
           searchParams: { replacement_id: replacementId },
         });
         setMessage(cat.itemRepointedDeleted);
         if (detailItem?.id === sourceSnapshot.source.id) closeDetail();
-        await loadItemPage(itemPageCursor);
+        await invalidateItems();
       }
       setRepoint(null);
       setRepointReplacementId("");
@@ -2091,7 +2146,7 @@ export default function CatalogClient() {
           busyLabel: t.common.refreshing,
           busy: listBusy,
           onClick: () =>
-            void loadProductPage(productPageCursor).catch((err) => setError(formatApiError(err))),
+            void productsQuery.refetch(),
         }}
       >
         {products.length === 0 && (queryNorm || tagFilter) && !listBusy ? (
@@ -2540,7 +2595,7 @@ export default function CatalogClient() {
           busyLabel: t.common.refreshing,
           busy: listBusy,
           onClick: () =>
-            void loadItemPage(itemPageCursor).catch((err) => setError(formatApiError(err))),
+            void itemsQuery.refetch(),
         }}
       >
         {items.length === 0 && (queryNorm || tagFilter) && !listBusy ? (

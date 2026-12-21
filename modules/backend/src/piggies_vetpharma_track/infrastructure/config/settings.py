@@ -8,6 +8,7 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from papita.core import PlatformSettings
+from papita.core.settings import Environment
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import NoDecode, SettingsConfigDict
 
@@ -234,6 +235,11 @@ class Settings(PlatformSettings):
                 raise ValueError(msg)
         if self.session_require_redis and not self.redis_url.strip():
             msg = "SESSION_REQUIRE_REDIS=true requires REDIS_URL"
+            raise ValueError(msg)
+        # Hardened environments share rate-limit state across replicas; without Redis the
+        # limiter would fall back to per-pod buckets and the effective limit would multiply.
+        if self.environment in {Environment.PREPROD, Environment.PROD} and not self.redis_url.strip():
+            msg = "REDIS_URL is required when ENVIRONMENT is preprod or prod (shared rate limits)"
             raise ValueError(msg)
         return self
 

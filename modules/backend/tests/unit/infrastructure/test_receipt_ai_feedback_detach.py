@@ -5,20 +5,18 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from piggies_vetpharma_track.application.ports.receipt_ai_assist_feedback import (
+    ReceiptAiAssistFeedbackRecord,
+)
 from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback import (
     ReceiptAiAssistFeedbackItem,
-    _to_item,
-)
-from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import (
-    ReceiptAiAssistFeedback,
 )
 
 
 def test_feedback_item_maps_detached_row() -> None:
     """Detached rows keep provenance on ``source_receipt_import_id``."""
     source = uuid4()
-    row = ReceiptAiAssistFeedback(
-        tenant_id=uuid4(),
+    item: ReceiptAiAssistFeedbackItem = ReceiptAiAssistFeedbackRecord(
         id=uuid4(),
         receipt_import_id=None,
         source_receipt_import_id=source,
@@ -34,6 +32,5 @@ def test_feedback_item_maps_detached_row() -> None:
         created_at=datetime.now(tz=UTC),
         updated_at=datetime.now(tz=UTC),
     )
-    item: ReceiptAiAssistFeedbackItem = _to_item(row)
     assert item.receipt_import_id is None
     assert item.source_receipt_import_id == source

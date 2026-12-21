@@ -16,6 +16,9 @@ import {
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { GlobalSearchBar } from "@/components/GlobalSearchBar";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -66,7 +69,7 @@ import type {
   SiteNode,
   TenantSettings,
 } from "@/lib/types";
-import { apiFetch, newIdempotencyKey } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 
 type NavIcon = ComponentType<{ className?: string }>;
 
@@ -196,8 +199,33 @@ export function WorkbenchShell({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [pendingAccessRequests, setPendingAccessRequests] = useState(0);
   const pickerPanelId = useId();
+  const queryClient = useQueryClient();
+  const accessRequestsQueryKey = useMemo(
+    () =>
+      createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id })
+        .resource("admin-access-requests")
+        .lists(),
+    [auth.tenant_id, auth.user_id],
+  );
+  const accessRequestsQuery = useQuery({
+    queryKey: accessRequestsQueryKey,
+    enabled: isTenantAdmin,
+    queryFn: async () => {
+      const body = await apiFetch<{ items: unknown[] }>("admin/access-requests");
+      return body.items ?? [];
+    },
+  });
+  const pendingAccessRequests = isTenantAdmin ? (accessRequestsQuery.data?.length ?? 0) : 0;
+  const ensureDefaultStorageMutation = useMutation({
+    mutationFn: idempotentMutation<string, unknown>((barnId, idempotencyKey) =>
+      apiFetch(`locations/barns/${barnId}/ensure-default-storage`, {
+        method: "POST",
+        idempotencyKey,
+        body: {},
+      }),
+    ),
+  });
   const pickerToggleRef = useRef<HTMLButtonElement>(null);
   /** Icon rail only on desktop; mobile floating sheet always shows labels. */
   const iconRail = navCollapsed;
@@ -211,23 +239,9 @@ export function WorkbenchShell({
   }, []);
 
   useEffect(() => {
-    if (!isTenantAdmin) {
-      setPendingAccessRequests(0);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const body = await apiFetch<{ items: unknown[] }>("admin/access-requests");
-        if (!cancelled) setPendingAccessRequests(body.items?.length ?? 0);
-      } catch {
-        if (!cancelled) setPendingAccessRequests(0);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isTenantAdmin, pathname]);
+    if (!isTenantAdmin) return;
+    void queryClient.invalidateQueries({ queryKey: accessRequestsQueryKey });
+  }, [accessRequestsQueryKey, isTenantAdmin, pathname, queryClient]);
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -362,11 +376,7 @@ export function WorkbenchShell({
     let binId = resolveDraftBinId();
     if (!binId && draftBarnId) {
       try {
-        await apiFetch(`locations/barns/${draftBarnId}/ensure-default-storage`, {
-          method: "POST",
-          idempotencyKey: newIdempotencyKey(),
-          body: {},
-        });
+        await ensureDefaultStorageMutation.mutateAsync(draftBarnId);
         const nextSites = await refreshSites();
         const site = nextSites
           .filter((s) => s.is_active)
@@ -403,11 +413,7 @@ export function WorkbenchShell({
     let bin = resolveBinFromBarn(barn);
     if (!bin) {
       try {
-        await apiFetch(`locations/barns/${barnId}/ensure-default-storage`, {
-          method: "POST",
-          idempotencyKey: newIdempotencyKey(),
-          body: {},
-        });
+        await ensureDefaultStorageMutation.mutateAsync(barnId);
         const nextSites = await refreshSites();
         const site = nextSites
           .filter((s) => s.is_active)

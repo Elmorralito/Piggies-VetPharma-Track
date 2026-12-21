@@ -1,6 +1,8 @@
 "use client";
 
-
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Select } from "@/components/Select";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -19,7 +21,7 @@ import {
 import { LOCALES, LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { hasPermission, hasTenantAdmin } from "@/lib/acl";
 import { DASHBOARD_TAB_FLAGS, type DashboardTabFlag } from "@/lib/dashboardTabs";
 import {
@@ -306,6 +308,13 @@ function formatApiVersion(raw: string): string {
   return /^v\d/i.test(value) ? value : `v${value}`;
 }
 
+const DEFAULT_MASS_UNITS: readonly { code: string; name: string }[] = [
+  { code: "kg", name: "Kilogram" },
+  { code: "g", name: "Gram" },
+  { code: "lb", name: "Pound" },
+  { code: "ton", name: "Metric ton" },
+];
+
 export default function AdminConsolePage() {
   const { auth, settings, refreshSettings } = useSelectedBin();
   const t = useMessages();
@@ -321,8 +330,6 @@ export default function AdminConsolePage() {
   );
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [pendingAccessRequests, setPendingAccessRequests] = useState(0);
   const [configModuleId, setConfigModuleId] = useState<ModuleEntry["id"] | null>(null);
   const [countVariance, setCountVariance] = useState(settings.count_variance_tolerance);
   const [countApproverThreshold, setCountApproverThreshold] = useState(
@@ -349,41 +356,90 @@ export default function AdminConsolePage() {
   const [statusHighlightMode, setStatusHighlightMode] = useState<ProcurementStatusHighlightMode>(
     settings.procurement_status_highlight_mode ?? DEFAULT_PROCUREMENT_STATUS_HIGHLIGHT_MODE,
   );
-  const [platform, setPlatform] = useState<{
-    api: string;
-    frontend: string;
-    backend: string;
-    orchestrator: string;
-    healthStatus: string;
-    readiness: string;
-  } | "unavailable" | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
-  const [massUnits, setMassUnits] = useState<{ code: string; name: string }[]>([
-    { code: "kg", name: "Kilogram" },
-    { code: "g", name: "Gram" },
-    { code: "lb", name: "Pound" },
-    { code: "ton", name: "Metric ton" },
-  ]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await apiFetch<{ items: { code: string; name: string; type_code: string }[] }>(
-          "uom/units",
-        );
-        const filtered = (res.items ?? [])
-          .filter((u) => u.type_code === "mass")
-          .map((u) => ({ code: u.code, name: u.name }));
-        if (!cancelled && filtered.length > 0) setMassUnits(filtered);
-      } catch {
-        // Keep fallback mass options when offline or restricted.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const isAdmin = hasTenantAdmin(auth);
+  const queryKeys = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      }),
+    [auth.tenant_id, auth.user_id],
+  );
+
+  const massUnitsQuery = useQuery({
+    queryKey: useMemo(() => queryKeys.resource("uom-units").list({ type_code: "mass" }), [queryKeys]),
+    queryFn: async () => {
+      const res = await apiFetch<{ items: { code: string; name: string; type_code: string }[] }>(
+        "uom/units",
+      );
+      return (res.items ?? [])
+        .filter((u) => u.type_code === "mass")
+        .map((u) => ({ code: u.code, name: u.name }));
+    },
+  });
+
+  const accessRequestsQuery = useQuery({
+    queryKey: useMemo(() => queryKeys.resource("admin-access-requests").lists(), [queryKeys]),
+    enabled: isAdmin,
+    queryFn: async () => {
+      const body = await apiFetch<{ items: unknown[] }>("admin/access-requests");
+      return body.items ?? [];
+    },
+  });
+
+  const platformQuery = useQuery({
+    queryKey: useMemo(() => queryKeys.resource("platform-versions").details(), [queryKeys]),
+    enabled: isAdmin && versionsOpen,
+    retry: false,
+    queryFn: async () => {
+      const response = await fetch("/api/platform", { credentials: "same-origin" });
+      if (!response.ok) throw new Error("platform");
+      const body = (await response.json()) as {
+        api_version?: string;
+        release?: string;
+        backend_version?: string;
+        frontend_version?: string;
+        orchestrator_version?: string;
+        health_status?: string;
+        readiness?: string;
+      };
+      return {
+        api: body.api_version ?? "",
+        frontend: body.frontend_version ?? "",
+        backend: body.backend_version ?? body.release ?? "",
+        orchestrator: body.orchestrator_version ?? "",
+        healthStatus: body.health_status ?? "",
+        readiness: body.readiness ?? "unknown",
+      };
+    },
+  });
+
+  const patchSettingsMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, TenantSettings>(
+      async (body, idempotencyKey) => {
+        return apiFetch<TenantSettings>("tenant/settings", {
+          method: "PATCH",
+          idempotencyKey,
+          body,
+        });
+      },
+    ),
+    onError: (err) => {
+      setError(formatApiError(err));
+    },
+  });
+
+  const massUnits =
+    massUnitsQuery.data && massUnitsQuery.data.length > 0
+      ? massUnitsQuery.data
+      : DEFAULT_MASS_UNITS;
+  const pendingAccessRequests = accessRequestsQuery.data?.length ?? 0;
+  const platform = platformQuery.isError
+    ? ("unavailable" as const)
+    : (platformQuery.data ?? null);
+  const busy = patchSettingsMutation.isPending;
 
   useEffect(() => {
     setCountVariance(settings.count_variance_tolerance);
@@ -413,65 +469,7 @@ export default function AdminConsolePage() {
     settings.procurement_status_highlight_mode,
   ]);
 
-  useEffect(() => {
-    if (!hasTenantAdmin(auth)) {
-      setPendingAccessRequests(0);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const body = await apiFetch<{ items: unknown[] }>("admin/access-requests");
-        if (!cancelled) setPendingAccessRequests(body.items?.length ?? 0);
-      } catch {
-        if (!cancelled) setPendingAccessRequests(0);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [auth]);
-
-  useEffect(() => {
-    if (!hasTenantAdmin(auth)) {
-      setPlatform(null);
-      return;
-    }
-    if (!versionsOpen) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const response = await fetch("/api/platform", { credentials: "same-origin" });
-        if (!response.ok) throw new Error("platform");
-        const body = (await response.json()) as {
-          api_version?: string;
-          release?: string;
-          backend_version?: string;
-          frontend_version?: string;
-          orchestrator_version?: string;
-          health_status?: string;
-          readiness?: string;
-        };
-        if (!cancelled) {
-          setPlatform({
-            api: body.api_version ?? "",
-            frontend: body.frontend_version ?? "",
-            backend: body.backend_version ?? body.release ?? "",
-            orchestrator: body.orchestrator_version ?? "",
-            healthStatus: body.health_status ?? "",
-            readiness: body.readiness ?? "unknown",
-          });
-        }
-      } catch {
-        if (!cancelled) setPlatform("unavailable");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [auth, versionsOpen]);
-
-  if (!hasTenantAdmin(auth)) {
+  if (!isAdmin) {
     return (
       <div className="max-w-xl">
         <ErrorPanel
@@ -482,6 +480,22 @@ export default function AdminConsolePage() {
     );
   }
 
+  async function saveTenantSettings(
+    body: Record<string, unknown>,
+    savedMessage: string = t.admin.settingsSaved,
+  ): Promise<TenantSettings | null> {
+    setError(null);
+    setMessage(null);
+    try {
+      const next = await patchSettingsMutation.mutateAsync(body);
+      await refreshSettings();
+      setMessage(savedMessage);
+      return next;
+    } catch {
+      return null;
+    }
+  }
+
   async function patchSetting(flag: ModuleFlag | DashboardTabFlag, enabled: boolean, label: string) {
     if (!enabled) {
       const ok = window.confirm(
@@ -489,109 +503,36 @@ export default function AdminConsolePage() {
       );
       if (!ok) return;
     }
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      await apiFetch<TenantSettings>("tenant/settings", {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: { [flag]: enabled },
-      });
-      await refreshSettings();
-      setMessage(t.admin.settingsSaved);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
+    await saveTenantSettings({ [flag]: enabled });
   }
 
   async function patchDefaultLocale(locale: Locale) {
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      await apiFetch<TenantSettings>("tenant/settings", {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: { default_locale: locale },
-      });
-      await refreshSettings();
-      setMessage(t.admin.settingsSaved);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
+    await saveTenantSettings({ default_locale: locale });
   }
 
   async function patchFeedWeightUom(uomCode: string) {
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      await apiFetch<TenantSettings>("tenant/settings", {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: { feed_weight_uom: uomCode },
-      });
-      await refreshSettings();
-      setMessage(t.admin.settingsSaved);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
+    await saveTenantSettings({ feed_weight_uom: uomCode });
   }
 
   async function patchSessionIdle(minutes: number) {
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      await apiFetch<TenantSettings>("tenant/settings", {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: { session_idle_timeout_minutes: minutes },
-      });
-      await refreshSettings();
-      setMessage(t.admin.sessionIdleSaved);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
+    await saveTenantSettings({ session_idle_timeout_minutes: minutes }, t.admin.sessionIdleSaved);
   }
 
   async function saveCountPolicy(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const threshold = countApproverThreshold.trim();
-      const next = await apiFetch<TenantSettings>("tenant/settings", {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          count_variance_tolerance: countVariance.trim() || "0",
-          count_stale_days: Math.min(365, Math.max(1, Math.trunc(Number(countStaleDays) || 7))),
-          ...(threshold
-            ? { count_approver_threshold: threshold }
-            : { clear_count_approver_threshold: true }),
-        },
-      });
-      await refreshSettings();
+    const threshold = countApproverThreshold.trim();
+    const next = await saveTenantSettings({
+      count_variance_tolerance: countVariance.trim() || "0",
+      count_stale_days: Math.min(365, Math.max(1, Math.trunc(Number(countStaleDays) || 7))),
+      ...(threshold
+        ? { count_approver_threshold: threshold }
+        : { clear_count_approver_threshold: true }),
+    });
+    if (next) {
       setCountVariance(next.count_variance_tolerance);
       setCountApproverThreshold(next.count_approver_threshold ?? "");
       setCountStaleDays(String(next.count_stale_days));
-      setMessage(t.admin.settingsSaved);
       setConfigModuleId(null);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -1053,28 +994,11 @@ export default function AdminConsolePage() {
               className="space-y-3 border-t border-line pt-5"
               onSubmit={(event) => {
                 event.preventDefault();
-                void (async () => {
-                  setBusy(true);
-                  setError(null);
-                  setMessage(null);
-                  try {
-                    await apiFetch<TenantSettings>("tenant/settings", {
-                      method: "PATCH",
-                      idempotencyKey: newIdempotencyKey(),
-                      body: {
-                        receipt_iva_rate_percent: ivaRate,
-                        receipt_retention_rate_percent: retentionRate,
-                        receipt_other_deduction_rate_percent: otherDeductionRate,
-                      },
-                    });
-                    await refreshSettings();
-                    setMessage(t.admin.settingsSaved);
-                  } catch (err) {
-                    setError(formatApiError(err));
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
+                void saveTenantSettings({
+                  receipt_iva_rate_percent: ivaRate,
+                  receipt_retention_rate_percent: retentionRate,
+                  receipt_other_deduction_rate_percent: otherDeductionRate,
+                });
               }}
             >
               <div>
@@ -1120,29 +1044,12 @@ export default function AdminConsolePage() {
               className="space-y-3 border-t border-line pt-5"
               onSubmit={(event) => {
                 event.preventDefault();
-                void (async () => {
-                  setBusy(true);
-                  setError(null);
-                  setMessage(null);
-                  try {
-                    await apiFetch<TenantSettings>("tenant/settings", {
-                      method: "PATCH",
-                      idempotencyKey: newIdempotencyKey(),
-                      body: {
-                        receipt_status_row_tones: statusTones,
-                        po_status_tones: poStatusTones,
-                        correction_audit_field_tones: auditFieldTones,
-                        procurement_status_highlight_mode: statusHighlightMode,
-                      },
-                    });
-                    await refreshSettings();
-                    setMessage(t.admin.settingsSaved);
-                  } catch (err) {
-                    setError(formatApiError(err));
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
+                void saveTenantSettings({
+                  receipt_status_row_tones: statusTones,
+                  po_status_tones: poStatusTones,
+                  correction_audit_field_tones: auditFieldTones,
+                  procurement_status_highlight_mode: statusHighlightMode,
+                });
               }}
             >
               <div>

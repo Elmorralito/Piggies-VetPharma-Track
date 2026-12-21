@@ -3,6 +3,9 @@
 
 import { Select } from "@/components/Select";
 import Link from "next/link";
+import { generateIdempotencyKey } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -40,7 +43,7 @@ import {
   type TableColumnDef,
 } from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, apiFetchBlob, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, apiFetchBlob, formatApiError } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { parseDeliveryWeightKg, type DeliveryWeightUnit } from "@/lib/feedStorage";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
@@ -546,6 +549,20 @@ export function ReceiptIntakeClient() {
   const weightUnitRef = useRef<DeliveryWeightUnit>("kg");
   const sackKgRef = useRef<number | null>(null);
   const checkInputsFor = useRef<string | null>(null);
+  const writeIntakeMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { path: string; method: "POST" | "PATCH" | "PUT"; body?: unknown },
+      unknown
+    >(({ path, method, body }, idempotencyKey) =>
+      apiFetch(path, { method, idempotencyKey, ...(body === undefined ? {} : { body }) }),
+    ),
+  });
+  function writeIntake<T = unknown>(
+    path: string,
+    init: { method: "POST" | "PATCH" | "PUT"; body?: unknown },
+  ): Promise<T> {
+    return writeIntakeMutation.mutateAsync({ path, ...init }) as Promise<T>;
+  }
   const lastDraftQuery = useRef("");
   const [deliveryWeight, setDeliveryWeight] = useState("");
   const [deliveryWeightUnit, setDeliveryWeightUnit] = useState<DeliveryWeightUnit>("kg");
@@ -1220,9 +1237,8 @@ export function ReceiptIntakeClient() {
     const manualPayload = buildManualLinesPayload();
     if (manualTotals !== null || corrections.length > 0 || manualPayload.length > 0) {
       lastDraftQuery.current = "";
-      const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order/preview`, {
+      const body = await writeIntake<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order/preview`, {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {
           invoice_date: purchaseDate.trim() || null,
           supplier_invoice_ref: invoiceNumber.trim() || null,
@@ -1306,7 +1322,7 @@ export function ReceiptIntakeClient() {
     const next: ManualLineDraft[] = [
       ...manualLinesRef.current,
       {
-        id: newIdempotencyKey(),
+        id: generateIdempotencyKey(),
         itemId: "",
         description: "",
         quantity: "1",
@@ -1425,16 +1441,14 @@ export function ReceiptIntakeClient() {
     try {
       // Ensure unmatched merchandise is in the supplier catalog before opening the PO.
       if (draftOrder?.lines.some((line) => line.reason === "unmatched")) {
-        await apiFetch(`procurement/receipt-imports/${result.id}/catalog-lines`, {
+        await writeIntake(`procurement/receipt-imports/${result.id}/catalog-lines`, {
           method: "POST",
-          idempotencyKey: newIdempotencyKey(),
           body: { confirmed_sack_weight_kg: sackKgRef.current },
         });
         autoProvisionedForId.current = result.id;
       }
-      const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${result.id}/purchase-order`, {
+      const body = await writeIntake<DraftOrder>(`procurement/receipt-imports/${result.id}/purchase-order`, {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {
           invoice_date: purchaseDate.trim() || null,
           supplier_invoice_ref: invoiceNumber.trim() || null,
@@ -1487,11 +1501,10 @@ export function ReceiptIntakeClient() {
       (lineIndex === undefined ? "" : (lineName[lineIndex] ?? "").trim());
     const parsedName = lineIndex === undefined ? "" : (draftOrder?.lines[lineIndex]?.description ?? "").trim();
     try {
-      const provisioned = await apiFetch<ProvisionCatalogResult>(
+      const provisioned = await writeIntake<ProvisionCatalogResult>(
         `procurement/receipt-imports/${result.id}/catalog-lines`,
         {
           method: "POST",
-          idempotencyKey: newIdempotencyKey(),
           body:
             lineIndex === undefined
               ? { confirmed_sack_weight_kg: sackKgRef.current }
@@ -1567,11 +1580,10 @@ export function ReceiptIntakeClient() {
     const assist = result?.extraction?.ai_assist;
     if (!result || !assist) return;
     try {
-      const saved = await apiFetch<ReceiptAiFeedbackItem>(
+      const saved = await writeIntake<ReceiptAiFeedbackItem>(
         `procurement/receipt-imports/${result.id}/ai-assist/feedback`,
         {
           method: "POST",
-          idempotencyKey: newIdempotencyKey(),
           body: {
             line_index: row.line_index,
             page_number: row.page_number,
@@ -1709,11 +1721,10 @@ export function ReceiptIntakeClient() {
     setError(null);
     try {
       const downReason = vote === "down" ? reason ?? null : null;
-      const saved = await apiFetch<ReceiptAiFeedbackItem>(
+      const saved = await writeIntake<ReceiptAiFeedbackItem>(
         `procurement/receipt-imports/${result.id}/ai-assist/feedback`,
         {
           method: "POST",
-          idempotencyKey: newIdempotencyKey(),
           body: {
             line_index: row.line_index,
             page_number: row.page_number,
@@ -1830,9 +1841,8 @@ export function ReceiptIntakeClient() {
     try {
       let importId = result.id;
       if (supplierId && supplierId !== result.supplier_id) {
-        const updated = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/supplier`, {
+        const updated = await writeIntake<ReceiptImport>(`procurement/receipt-imports/${result.id}/supplier`, {
           method: "POST",
-          idempotencyKey: newIdempotencyKey(),
           body: { supplier_id: supplierId },
         });
         setResult(updated);
@@ -1840,11 +1850,10 @@ export function ReceiptIntakeClient() {
         setNotice(statusNotice(p.receiptSupplierChanged, { tone: "info" }));
       }
 
-      const staged = await apiFetch<PendingProductProposal>(
+      const staged = await writeIntake<PendingProductProposal>(
         `procurement/receipt-imports/${importId}/pending-products`,
         {
           method: "POST",
-          idempotencyKey: newIdempotencyKey(),
           body: {
             line_index: idx,
             name,
@@ -2073,11 +2082,10 @@ export function ReceiptIntakeClient() {
     setError(null);
     try {
       const downReason = vote === "down" ? reason ?? null : null;
-      const saved = await apiFetch<ReceiptAiAssistFeedbackRow>(
+      const saved = await writeIntake<ReceiptAiAssistFeedbackRow>(
         `procurement/receipt-ai-assist/detached-feedback/${row.id}`,
         {
           method: "PATCH",
-          idempotencyKey: newIdempotencyKey(),
           body: {
             vote,
             reason: downReason,
@@ -2304,11 +2312,10 @@ export function ReceiptIntakeClient() {
               if (!link) continue;
               const idx = findUnmatchedDraftIndex(row, body.lines);
               if (idx === null) continue;
-              await apiFetch<ProvisionCatalogResult>(
+              await writeIntake<ProvisionCatalogResult>(
                 `procurement/receipt-imports/${previewId}/catalog-lines`,
                 {
                   method: "POST",
-                  idempotencyKey: newIdempotencyKey(),
                   body: {
                     line_index: idx,
                     reference_product_id: link.productId,
@@ -2456,9 +2463,8 @@ export function ReceiptIntakeClient() {
     setChangingSupplier(true);
     setError(null);
     try {
-      const body = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/supplier`, {
+      const body = await writeIntake<ReceiptImport>(`procurement/receipt-imports/${result.id}/supplier`, {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: { supplier_id: supplierId },
       });
       setResult(body);
@@ -2478,9 +2484,8 @@ export function ReceiptIntakeClient() {
     setChangingDestination(true);
     setError(null);
     try {
-      const body = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/destination`, {
+      const body = await writeIntake<ReceiptImport>(`procurement/receipt-imports/${result.id}/destination`, {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: { destination_site_id: siteId, destination_barn_id: barnId },
       });
       setResult(body);
@@ -2518,9 +2523,8 @@ export function ReceiptIntakeClient() {
     setReopening(true);
     setError(null);
     try {
-      const body = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/reopen`, {
+      const body = await writeIntake<ReceiptImport>(`procurement/receipt-imports/${result.id}/reopen`, {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
       });
       setResult(body);
       setDraftOrder(null);
@@ -2544,11 +2548,10 @@ export function ReceiptIntakeClient() {
     setAiAssisting(true);
     setError(null);
     try {
-      const assist = await apiFetch<ReceiptAiAssistPayload>(
+      const assist = await writeIntake<ReceiptAiAssistPayload>(
         `procurement/receipt-imports/${result.id}/ai-assist`,
         {
           method: "POST",
-          idempotencyKey: newIdempotencyKey(),
         },
       );
       setResult((prev) => {
@@ -2575,9 +2578,8 @@ export function ReceiptIntakeClient() {
     setCancelling(true);
     setError(null);
     try {
-      await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/cancel`, {
+      await writeIntake<ReceiptImport>(`procurement/receipt-imports/${result.id}/cancel`, {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
       });
       setNotice(statusNotice(p.receiptIntakeDeleted, { tone: "info" }));
       cleanView();
@@ -2595,9 +2597,8 @@ export function ReceiptIntakeClient() {
     setHistoryCancellingId(item.id);
     setError(null);
     try {
-      await apiFetch<ReceiptImport>(`procurement/receipt-imports/${item.id}/cancel`, {
+      await writeIntake<ReceiptImport>(`procurement/receipt-imports/${item.id}/cancel`, {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
       });
       if (result?.id === item.id) cleanView();
       setNotice(statusNotice(p.receiptIntakeDeleted, { tone: "info" }));
@@ -2621,9 +2622,8 @@ export function ReceiptIntakeClient() {
     setNotice(null);
     let draftId: string | null = null;
     try {
-      const created = await apiFetch<ReceiptImport>("procurement/receipt-imports", {
+      const created = await writeIntake<ReceiptImport>("procurement/receipt-imports", {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
         body: {
           supplier_id: supplierId,
           destination_site_id: siteId,
@@ -2632,9 +2632,8 @@ export function ReceiptIntakeClient() {
       });
       draftId = created.id;
       const content_base64 = await fileToBase64(file);
-      const attached = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${created.id}/document`, {
+      const attached = await writeIntake<ReceiptImport>(`procurement/receipt-imports/${created.id}/document`, {
         method: "PUT",
-        idempotencyKey: newIdempotencyKey(),
         body: { filename: file.name, content_base64 },
       });
       setResult(attached);
@@ -2664,9 +2663,8 @@ export function ReceiptIntakeClient() {
       }
       if (draftId) {
         try {
-          await apiFetch<ReceiptImport>(`procurement/receipt-imports/${draftId}/cancel`, {
+          await writeIntake<ReceiptImport>(`procurement/receipt-imports/${draftId}/cancel`, {
             method: "POST",
-            idempotencyKey: newIdempotencyKey(),
           });
         } catch {
           /* attach failure already cancelled an empty draft */

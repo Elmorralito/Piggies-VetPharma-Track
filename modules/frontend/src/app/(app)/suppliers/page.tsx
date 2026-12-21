@@ -2,6 +2,9 @@
 
 
 import { Select } from "@/components/Select";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -22,12 +25,16 @@ import {
   type TableColumnDef,
 } from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { saveCustomCode, useCustomCodes } from "@/lib/customCodes";
 import { ApiClientError } from "@/lib/errors";
 import { identifierTypeDisplayName } from "@/lib/identifierTypeLabel";
 import { identificationNumberIssue, type IdentifierDataType } from "@/lib/supplierIdentification";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
+
+const EMPTY_SUPPLIERS: Supplier[] = [];
+const EMPTY_INDUSTRIES: string[] = [];
+const EMPTY_IDENTIFIER_TYPES: IdentifierType[] = [];
 
 type SupplierTab = "create" | "browse";
 
@@ -604,31 +611,20 @@ function RegisterSupplierForm({
   const [contacts, setContacts] = useState<ContactDraft[]>([]);
   const selectedType = types.find((type) => type.id === identifierTypeId)?.data_type;
 
-  async function onCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const issue = identificationNumberIssue(identification, selectedType);
-    if (issue) {
-      setNumberError(numberRule(issue, s) ?? s.identificationNumberHelp);
-      return;
-    }
-    setNumberError(null);
-    const formEl = event.currentTarget;
-    const form = new FormData(formEl);
-    const customCode = String(form.get("custom_code") || "").trim();
-    try {
+  const createMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { formEl: HTMLFormElement; customCode: string; body: Record<string, unknown> },
+      Supplier
+    >(async ({ customCode, body }, idempotencyKey) => {
       const created = await apiFetch<Supplier>("procurement/suppliers", {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          name: String(form.get("name")),
-          identification_number: identification.trim() || null,
-          identifier_type_id: identifierTypeId || null,
-          industry: industry.trim() || null,
-          contacts: toContactPayload(contacts),
-          receipt_total_formula: totalFormula,
-        },
+        idempotencyKey,
+        body,
       });
       if (customCode) await saveCustomCode("supplier", created.id, customCode);
+      return created;
+    }),
+    onSuccess: (created, { formEl }) => {
       formEl.reset();
       setIdentification("");
       setIdentifierTypeId("");
@@ -636,7 +632,8 @@ function RegisterSupplierForm({
       setTotalFormula(DEFAULT_TOTAL_FORMULA);
       setContacts([]);
       onRegistered(created);
-    } catch (err) {
+    },
+    onError: (err) => {
       if (err instanceof ApiClientError && err.errorCode === "INVALID_SUPPLIER_IDENTIFICATION_NUMBER") {
         const kind = typeof err.details.data_type === "string" ? err.details.data_type : selectedType;
         setNumberError(numberRule(kind, s) ?? s.identificationNumberHelp);
@@ -647,11 +644,36 @@ function RegisterSupplierForm({
         return;
       }
       onError(err);
+    },
+  });
+
+  function onCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const issue = identificationNumberIssue(identification, selectedType);
+    if (issue) {
+      setNumberError(numberRule(issue, s) ?? s.identificationNumberHelp);
+      return;
     }
+    setNumberError(null);
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+    const customCode = String(form.get("custom_code") || "").trim();
+    createMutation.mutate({
+      formEl,
+      customCode,
+      body: {
+        name: String(form.get("name")),
+        identification_number: identification.trim() || null,
+        identifier_type_id: identifierTypeId || null,
+        industry: industry.trim() || null,
+        contacts: toContactPayload(contacts),
+        receipt_total_formula: totalFormula,
+      },
+    });
   }
 
   return (
-    <form onSubmit={(event) => void onCreate(event)} className="space-y-5 vp-panel">
+    <form onSubmit={onCreate} className="space-y-5 vp-panel">
       <div className="space-y-1.5">
         <p className="font-semibold tracking-tight text-balance">{s.register}</p>
         <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">{s.registerHelp}</p>
@@ -687,7 +709,11 @@ function RegisterSupplierForm({
         <TotalFormulaField value={totalFormula} onChange={setTotalFormula} />
       </div>
       <ContactEditor rows={contacts} radioName="create-main-contact" onChange={setContacts} />
-      <button type="submit" className="vp-btn-primary px-4 py-2 text-sm">
+      <button
+        type="submit"
+        disabled={createMutation.isPending}
+        className="vp-btn-primary px-4 py-2 text-sm disabled:opacity-50"
+      >
         {s.register}
       </button>
     </form>
@@ -822,16 +848,54 @@ export default function SuppliersPage() {
     userId: auth.user_id,
   });
 
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const queryClient = useQueryClient();
+  const queryKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const suppliersResource = useMemo(() => queryKeys.resource("suppliers"), [queryKeys]);
+  const [actionError, setActionError] = useState<{ title: string; guidance: string } | null>(null);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
-  const [listRefreshing, setListRefreshing] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [industries, setIndustries] = useState<string[]>([]);
-  const [identifierTypes, setIdentifierTypes] = useState<IdentifierType[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const supplierCustomCodes = useCustomCodes("supplier");
+
+  const suppliersQuery = useQuery({
+    queryKey: useMemo(() => suppliersResource.list(), [suppliersResource]),
+    enabled: access === "allowed",
+    queryFn: async () => {
+      const data = await apiFetch<{
+        items: Supplier[];
+        industries?: string[];
+        identifier_types?: IdentifierType[];
+      }>("procurement/suppliers", {
+        searchParams: { limit: "200", profile: "true" },
+      });
+      return {
+        industries: data.industries ?? [],
+        identifierTypes: (data.identifier_types ?? []).map((type) => ({
+          ...type,
+          name_es: type.name_es ?? null,
+        })),
+        suppliers: (data.items ?? []).map((item) => ({
+          ...item,
+          identification_number: item.identification_number ?? null,
+          identifier_type_id: item.identifier_type_id ?? null,
+          identifier_type_name: item.identifier_type_name ?? null,
+          identifier_type_name_es: item.identifier_type_name_es ?? null,
+          industry: item.industry ?? null,
+          contacts: item.contacts ?? [],
+        })),
+      };
+    },
+  });
+
+  const suppliers = suppliersQuery.data?.suppliers ?? EMPTY_SUPPLIERS;
+  const industries = suppliersQuery.data?.industries ?? EMPTY_INDUSTRIES;
+  const identifierTypes = suppliersQuery.data?.identifierTypes ?? EMPTY_IDENTIFIER_TYPES;
+  const listRefreshing = suppliersQuery.isFetching;
+  const error =
+    actionError ?? (suppliersQuery.error ? formatApiError(suppliersQuery.error) : null);
 
   const sortedSuppliers = useMemo(
     () =>
@@ -948,44 +1012,61 @@ export default function SuppliersPage() {
     tab,
   ]);
 
-  async function reload() {
-    setListRefreshing(true);
-    try {
-      const data = await apiFetch<{
-        items: Supplier[];
-        industries?: string[];
-        identifier_types?: IdentifierType[];
-      }>("procurement/suppliers", {
-        searchParams: { limit: "200", profile: "true" },
-      });
-      setIndustries(data.industries ?? []);
-      setIdentifierTypes(
-        (data.identifier_types ?? []).map((type) => ({
-          ...type,
-          name_es: type.name_es ?? null,
-        })),
-      );
-      setSuppliers(
-        (data.items ?? []).map((item) => ({
-          ...item,
-          identification_number: item.identification_number ?? null,
-          identifier_type_id: item.identifier_type_id ?? null,
-          identifier_type_name: item.identifier_type_name ?? null,
-          identifier_type_name_es: item.identifier_type_name_es ?? null,
-          industry: item.industry ?? null,
-          contacts: item.contacts ?? [],
-        })),
-      );
-    } finally {
-      setListRefreshing(false);
-    }
-  }
-
   useEffect(() => {
     if (access !== "allowed") return;
     void supplierCustomCodes.reload();
-    void reload().catch((err) => setError(formatApiError(err)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- supplierCustomCodes.reload is recreated each render
   }, [access]);
+
+  const saveDetailsMutation = useMutation({
+    mutationFn: idempotentMutation<
+      {
+        supplier: Supplier;
+        body: {
+          name: string;
+          identification_number: string;
+          identifier_type_id: string | null;
+          industry: string;
+          contacts: SupplierContact[];
+          receipt_total_formula: TotalFormula;
+        };
+      },
+      unknown
+    >(({ supplier, body }, idempotencyKey) =>
+      apiFetch(`procurement/suppliers/${supplier.id}`, {
+        method: "PATCH",
+        idempotencyKey,
+        body,
+      }),
+    ),
+    onSuccess: () => {
+      setEditingId(null);
+      setFeedback({ tone: "ok", text: s.updated });
+      void queryClient.invalidateQueries({ queryKey: suppliersResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  const deleteSupplierMutation = useMutation({
+    mutationFn: idempotentMutation<Supplier, unknown>((supplier, idempotencyKey) =>
+      apiFetch(`procurement/suppliers/${supplier.id}`, {
+        method: "DELETE",
+        idempotencyKey,
+      }),
+    ),
+    onSuccess: () => {
+      setEditingId(null);
+      setFeedback({ tone: "ok", text: s.deleted });
+      void queryClient.invalidateQueries({ queryKey: suppliersResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  const busyId = saveDetailsMutation.isPending
+    ? saveDetailsMutation.variables.supplier.id
+    : deleteSupplierMutation.isPending
+      ? deleteSupplierMutation.variables.id
+      : null;
 
   if (access !== "allowed") {
     return (
@@ -996,7 +1077,7 @@ export default function SuppliersPage() {
   }
 
   function onRegistered(created: Supplier) {
-    setError(null);
+    setActionError(null);
     setFeedback(null);
     setRegistration({
       code: created.code,
@@ -1006,10 +1087,10 @@ export default function SuppliersPage() {
       identifier_type_name_es: created.identifier_type_name_es ?? null,
       industry: created.industry ?? null,
     });
-    void reload().catch((err) => setError(formatApiError(err)));
+    void queryClient.invalidateQueries({ queryKey: suppliersResource.all });
   }
 
-  async function saveDetails(
+  function saveDetails(
     supplier: Supplier,
     body: {
       name: string;
@@ -1020,51 +1101,17 @@ export default function SuppliersPage() {
       receipt_total_formula: TotalFormula;
     },
   ) {
-    setBusyId(supplier.id);
-    setError(null);
+    setActionError(null);
     setRegistration(null);
-    try {
-      await apiFetch(`procurement/suppliers/${supplier.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          name: body.name,
-          identification_number: body.identification_number,
-          identifier_type_id: body.identifier_type_id,
-          industry: body.industry,
-          contacts: body.contacts,
-          receipt_total_formula: body.receipt_total_formula,
-        },
-      });
-      setEditingId(null);
-      setFeedback({ tone: "ok", text: s.updated });
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusyId(null);
-    }
+    saveDetailsMutation.mutate({ supplier, body });
   }
 
-  async function deleteSupplier(supplier: Supplier) {
+  function deleteSupplier(supplier: Supplier) {
     const label = `${supplier.code} — ${supplier.name}`;
     if (!window.confirm(s.confirmDelete.replace("{label}", label))) return;
-    setBusyId(supplier.id);
-    setError(null);
+    setActionError(null);
     setRegistration(null);
-    try {
-      await apiFetch(`procurement/suppliers/${supplier.id}`, {
-        method: "DELETE",
-        idempotencyKey: newIdempotencyKey(),
-      });
-      setEditingId(null);
-      setFeedback({ tone: "ok", text: s.deleted });
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusyId(null);
-    }
+    deleteSupplierMutation.mutate(supplier);
   }
 
   return (
@@ -1137,14 +1184,14 @@ export default function SuppliersPage() {
           industries={industries}
           onRegistered={onRegistered}
           onDuplicate={() => {
-            setError(null);
+            setActionError(null);
             setRegistration(null);
             setFeedback({ tone: "exists", text: s.exists });
           }}
           onError={(err) => {
             setFeedback(null);
             setRegistration(null);
-            setError(formatApiError(err));
+            setActionError(formatApiError(err));
           }}
         />
       ) : (
@@ -1157,7 +1204,7 @@ export default function SuppliersPage() {
           label: c.refresh,
           busyLabel: c.refreshing,
           busy: listRefreshing,
-          onClick: () => void reload().catch((err) => setError(formatApiError(err))),
+          onClick: () => void suppliersQuery.refetch(),
         }}
       >
         <PrefsTable
@@ -1273,7 +1320,7 @@ export default function SuppliersPage() {
                                       title={s.actionEdit}
                                       disabled={rowBusy}
                                       onClick={() => {
-                                        setError(null);
+                                        setActionError(null);
                                         setEditingId(editing ? null : supplier.id);
                                       }}
                                     >

@@ -5,6 +5,8 @@ import { Select } from "@/components/Select";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -25,7 +27,6 @@ import type {
   BandRules,
   ChartUnit,
   ConsumptionTracking,
-  InventoryItem,
   TrackedMetric,
   TrackingGranularity,
   TrackingRow,
@@ -123,7 +124,7 @@ function metricAtPeriod(
         ? point.received
         : key === "consumed"
           ? point.consumed
-          : point.consumption_purchase_ratio;
+          : (point.consumption_purchase_ratio ?? point.ratio);
   if (raw == null || raw === "") return null;
   const band =
     key === "ordered"
@@ -132,7 +133,7 @@ function metricAtPeriod(
         ? point.received_band
         : key === "consumed"
           ? point.consumed_band
-          : point.consumption_purchase_ratio_band;
+          : (point.consumption_purchase_ratio_band ?? point.ratio_band);
   const value = Number(raw) || 0;
   return {
     current: raw,
@@ -346,6 +347,10 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const tt = t.tracking;
   const tablePaginationLabels = t.tablePagination;
   const { auth, sites, settings } = useSelectedBin();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const caps = useMemo(() => balanceCapabilities(settings), [settings]);
   const router = useRouter();
   const pathname = usePathname();
@@ -354,8 +359,6 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const hydratedUser = useRef<string | null>(null);
   const filterItemId = archive ? archive.itemId : (searchParams.get("item_id") ?? "");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [data, setData] = useState<ConsumptionTracking | null>(null);
-  const [catalog, setCatalog] = useState<InventoryItem[]>([]);
   const [period, setPeriod] = useState<Period>(
     archive?.period ?? (searchParams.get("period") === "previous" ? "previous" : "current"),
   );
@@ -383,14 +386,10 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   );
   const [rangeFrom, setRangeFrom] = useState(archive?.rangeFrom ?? "");
   const [rangeTo, setRangeTo] = useState(archive?.rangeTo ?? "");
-  const [purchasesReady, setPurchasesReady] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [tagFilter, setTagFilter] = useState("");
   const [fitToken, setFitToken] = useState(0);
   const [balanceZoom, setBalanceZoom] = useState(1);
-  const [confirmedOrders, setConfirmedOrders] = useState<PoListItem[]>([]);
   const [windowSaved, setWindowSaved] = useState<string | null>(null);
   const [trackingGranularity, setTrackingGranularity] = useState<TrackingGranularity>(
     archive?.trackingGranularity ?? settings.tracking_granularity,
@@ -410,6 +409,38 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     for (const site of sites) map.set(site.id, site.timezone);
     return map;
   }, [sites]);
+
+  const catalogQuery = useQuery({
+    queryKey: keys.resource("items").list(),
+    queryFn: getInventoryItems,
+  });
+  const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
+
+  const purchaseOrdersQuery = useQuery({
+    queryKey: keys.resource("procurement-purchase-orders").list(),
+    queryFn: async () => {
+      const first = await apiFetch<{ items: PoListItem[]; next_cursor?: string | null }>(
+        "procurement/purchase-orders",
+        { searchParams: { limit: "200", include_lines: "true" } },
+      );
+      const orders = [...(first.items ?? [])];
+      let cursor = first.next_cursor ?? "";
+      while (cursor) {
+        const page = await apiFetch<{ items: PoListItem[]; next_cursor?: string | null }>(
+          "procurement/purchase-orders",
+          { searchParams: { limit: "200", cursor, include_lines: "true" } },
+        );
+        orders.push(...(page.items ?? []));
+        cursor = page.next_cursor ?? "";
+      }
+      return orders;
+    },
+  });
+  const confirmedOrders = useMemo(
+    () => purchaseOrdersQuery.data ?? [],
+    [purchaseOrdersQuery.data],
+  );
+  const purchasesReady = purchaseOrdersQuery.isFetched;
 
   const purchaseDays = useMemo<PurchaseDay[]>(() => {
     const marks: PurchaseDay[] = [];
@@ -435,66 +466,62 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     return marks;
   }, [confirmedOrders, siteTimezoneById]);
 
-  useEffect(() => {
-    void getInventoryItems()
-      .then((list) => setCatalog(list))
-      .catch(() => setCatalog([]));
-  }, []);
+  const earliestPurchase = useMemo(
+    () =>
+      purchaseDays.reduce<string | null>((earliest, mark) => {
+        if (siteId && mark.siteId !== siteId) return earliest;
+        if (filterItemId && mark.itemId !== filterItemId) return earliest;
+        return earliest == null || mark.day < earliest ? mark.day : earliest;
+      }, null),
+    [filterItemId, purchaseDays, siteId],
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const earliestPurchase = purchaseDays.reduce<string | null>((earliest, mark) => {
-      if (siteId && mark.siteId !== siteId) return earliest;
-      if (filterItemId && mark.itemId !== filterItemId) return earliest;
-      return earliest == null || mark.day < earliest ? mark.day : earliest;
-    }, null);
-    const chartParams = chartSearchParams(
-      windowPreset,
-      rangeFrom,
-      rangeTo,
+  const chartParams = useMemo(
+    () =>
+      chartSearchParams(
+        windowPreset,
+        rangeFrom,
+        rangeTo,
+        chartBucket,
+        earliestPurchase,
+        trackingGranularity === "week" ? "week" : "month",
+        Number(trackingLookback) || 3,
+        monthCount,
+      ),
+    [
       chartBucket,
       earliestPurchase,
-      trackingGranularity === "week" ? "week" : "month",
-      Number(trackingLookback) || 3,
       monthCount,
-    );
-    apiFetch<ConsumptionTracking>("consumption-tracking", {
-      searchParams: {
-        period,
-        limit: "1000",
-        ...(siteId ? { site_id: siteId } : {}),
-        ...(filterItemId ? { item_id: filterItemId } : {}),
-        ...chartParams,
-      },
-    })
-      .then((next) => {
-        if (cancelled) return;
-        setData(next);
-        setError(null);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(formatApiError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    period,
-    siteId,
-    filterItemId,
-    windowPreset,
-    rangeFrom,
-    rangeTo,
-    chartBucket,
-    purchaseDays,
-    monthCount,
-    trackingGranularity,
-    trackingLookback,
-  ]);
+      rangeFrom,
+      rangeTo,
+      trackingGranularity,
+      trackingLookback,
+      windowPreset,
+    ],
+  );
+
+  const trackingQuery = useQuery({
+    queryKey: [
+      ...keys.resource("consumption-tracking").list(),
+      period,
+      siteId,
+      filterItemId,
+      chartParams,
+    ],
+    queryFn: () =>
+      apiFetch<ConsumptionTracking>("consumption-tracking", {
+        searchParams: {
+          period,
+          limit: "1000",
+          ...(siteId ? { site_id: siteId } : {}),
+          ...(filterItemId ? { item_id: filterItemId } : {}),
+          ...chartParams,
+        },
+      }),
+  });
+  const data = trackingQuery.data ?? null;
+  const loading = trackingQuery.isPending;
+  const error = trackingQuery.error ? formatApiError(trackingQuery.error) : null;
 
   useEffect(() => {
     if (archive) return;
@@ -587,37 +614,6 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     if (archive) return;
     return () => publishLiveDashboardConfig(null);
   }, [archive]);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<{ items: PoListItem[]; next_cursor?: string | null }>(
-      "procurement/purchase-orders",
-      { searchParams: { limit: "200", include_lines: "true" } },
-    )
-      .then(async (first) => {
-        const orders = [...(first.items ?? [])];
-        let cursor = first.next_cursor ?? "";
-        while (cursor) {
-          const page = await apiFetch<{ items: PoListItem[]; next_cursor?: string | null }>(
-            "procurement/purchase-orders",
-            { searchParams: { limit: "200", cursor, include_lines: "true" } },
-          );
-          orders.push(...(page.items ?? []));
-          cursor = page.next_cursor ?? "";
-        }
-        if (cancelled) return;
-        setConfirmedOrders(orders);
-      })
-      .catch(() => {
-        if (!cancelled) setConfirmedOrders([]);
-      })
-      .finally(() => {
-        if (!cancelled) setPurchasesReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   function saveDashboard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1735,7 +1731,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                 }
                 if (col.id === "consumption_purchase_ratio") {
                   const focusedMetric = focusPeriod != null ? metricAtPeriod(row, "consumption_purchase_ratio", focusPeriod) : null;
-                  const ratioMetric = focusedMetric ?? row.consumption_purchase_ratio;
+                  const ratioMetric = focusedMetric ?? row.consumption_purchase_ratio ?? row.ratio ?? undefined;
                   return ratioMetric ? renderMetric(ratioMetric, t.feedStorage.ratioUnitless) : <span className="text-ink-muted">{focusPeriod ? tt.tableFocusNoSample : "—"}</span>;
                 }
                 return null;

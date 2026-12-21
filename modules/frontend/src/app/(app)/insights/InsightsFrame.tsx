@@ -1,6 +1,9 @@
 "use client";
 
 
+import { createQueryKeys, withIdempotency } from "@papita/web-core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+
 import { Select } from "@/components/Select";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -54,7 +57,6 @@ import { formatDateTime } from "@/lib/formatDate";
 import { MODULE_ACCESS, moduleAccessDecision, type HelpAnchor } from "@/lib/modules";
 import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
-import type { InventoryItem } from "@/lib/types";
 
 import { GROUP_BY_BY_KIND, type InsightsKind } from "./InsightsView";
 import { setPrintingDashboard } from "./dashboardConfig";
@@ -80,8 +82,6 @@ const ANALYSIS_PATHS = [
 
 /** Every Insights filter lives in the URL and is editable on the shared bar (§7.1). */
 const FILTER_BAR_KEYS = INSIGHTS_FILTER_KEYS;
-
-type SupplierOption = { id: string; code: string; name: string };
 
 const SAVED_PARAM_KEYS = new Set<string>([
   ...INSIGHTS_FILTER_KEYS,
@@ -283,6 +283,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { sites, auth, settings } = useSelectedBin();
+  const queryClient = useQueryClient();
+  const keys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
   const canAnalyse =
     moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
   const canSeeCost = hasPermission(auth, "insights.cost.view");
@@ -298,10 +303,8 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const formRef = useRef<HTMLFormElement>(null);
   const query = searchParams.toString();
   const currentHref = query ? `${pathname}?${query}` : pathname;
-  const [views, setViews] = useState<SavedInsightView[]>([]);
   const [name, setName] = useState("");
   const [shareView, setShareView] = useState(false);
-  const [viewsRevision, setViewsRevision] = useState(0);
   const [viewNotice, setViewNotice] = useState(false);
   const [scenarioMessage, setScenarioMessage] = useState<string | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
@@ -323,9 +326,6 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   }, [pathname, query]);
   const { locale } = useLocale();
   const navRef = useRef<HTMLElement>(null);
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
-  const [stages, setStages] = useState<ProductionStage[]>([]);
   const siteFilter = searchParams.get("site_id") ?? "";
   const barns = useMemo(() => {
     const list = sites.flatMap((site) =>
@@ -340,48 +340,36 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       : list;
   }, [sites, siteFilter]);
 
-  useEffect(() => {
-    if (!canAnalyse) return;
-    let live = true;
-    listSavedViews()
-      .then((body) => {
-        if (live) setViews(body.views);
-      })
-      .catch(() => {
-        if (live) setViews([]);
-      });
-    return () => {
-      live = false;
-    };
-  }, [canAnalyse, viewsRevision]);
+  const savedViewsQueryKey = keys.resource("insights-saved-views").lists();
+  const savedViewsQuery = useQuery({
+    queryKey: savedViewsQueryKey,
+    enabled: canAnalyse,
+    queryFn: async () => {
+      const body = await listSavedViews();
+      return body.views;
+    },
+  });
+  const views = savedViewsQuery.data ?? [];
 
-  useEffect(() => {
-    if (!canAnalyse) return;
-    let live = true;
-    const needFilterCatalog = cutBar;
-    const needStages = cutBar;
-    Promise.all([
-      needFilterCatalog
-        ? getInventoryItems().catch(() => null)
-        : Promise.resolve(null),
-      needFilterCatalog
-        ? getSuppliers().catch(() => null)
-        : Promise.resolve(null),
-      needStages
-        ? apiFetch<{ items: ProductionStage[] }>("production-stages").catch(
-            () => null,
-          )
-        : Promise.resolve(null),
-    ]).then(([foundItems, foundSuppliers, foundStages]) => {
-      if (!live) return;
-      if (foundItems) setItems(foundItems);
-      if (foundSuppliers) setSuppliers(foundSuppliers);
-      if (foundStages) setStages(foundStages.items ?? []);
-    });
-    return () => {
-      live = false;
-    };
-  }, [cutBar, canAnalyse]);
+  const filterCatalogQuery = useQuery({
+    queryKey: [...keys.resource("insights-filter-catalog").list(), cutBar],
+    enabled: canAnalyse && cutBar,
+    queryFn: async () => {
+      const [foundItems, foundSuppliers, foundStages] = await Promise.all([
+        getInventoryItems().catch(() => null),
+        getSuppliers().catch(() => null),
+        apiFetch<{ items: ProductionStage[] }>("production-stages").catch(() => null),
+      ]);
+      return {
+        items: foundItems ?? [],
+        suppliers: foundSuppliers ?? [],
+        stages: foundStages?.items ?? [],
+      };
+    },
+  });
+  const items = filterCatalogQuery.data?.items ?? [];
+  const suppliers = filterCatalogQuery.data?.suppliers ?? [];
+  const stages = filterCatalogQuery.data?.stages ?? [];
 
   useEffect(() => {
     const nav = navRef.current;
@@ -594,28 +582,43 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       const versionOf = (key: string) =>
         settings.find((row) => row.key === key)?.tenant?.version ?? null;
       if (min) {
-        await saveInsightsOverride({
-          key: "cover_min_days",
-          level: "tenant",
-          value: Number.parseInt(min, 10),
-          expected_version: versionOf("cover_min_days"),
-        });
+        await withIdempotency((idempotencyKey) =>
+          saveInsightsOverride(
+            {
+              key: "cover_min_days",
+              level: "tenant",
+              value: Number.parseInt(min, 10),
+              expected_version: versionOf("cover_min_days"),
+            },
+            idempotencyKey,
+          ),
+        );
       }
       if (max) {
-        await saveInsightsOverride({
-          key: "cover_max_days",
-          level: "tenant",
-          value: Number.parseInt(max, 10),
-          expected_version: versionOf("cover_max_days"),
-        });
+        await withIdempotency((idempotencyKey) =>
+          saveInsightsOverride(
+            {
+              key: "cover_max_days",
+              level: "tenant",
+              value: Number.parseInt(max, 10),
+              expected_version: versionOf("cover_max_days"),
+            },
+            idempotencyKey,
+          ),
+        );
       }
       if (basis) {
-        await saveInsightsOverride({
-          key: "cover_demand_basis",
-          level: "tenant",
-          value: basis,
-          expected_version: versionOf("cover_demand_basis"),
-        });
+        await withIdempotency((idempotencyKey) =>
+          saveInsightsOverride(
+            {
+              key: "cover_demand_basis",
+              level: "tenant",
+              value: basis,
+              expected_version: versionOf("cover_demand_basis"),
+            },
+            idempotencyKey,
+          ),
+        );
       }
       setScenarioMessage(copy.scenarioSaved);
     } catch (err) {
@@ -637,9 +640,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
 
   async function removeView(view: SavedInsightView) {
     try {
-      await deleteSavedView(view.id, view.version);
+      await withIdempotency((idempotencyKey) => deleteSavedView(view.id, view.version, idempotencyKey));
       setViewNotice(false);
-      setViewsRevision((value) => value + 1);
+      await queryClient.invalidateQueries({ queryKey: savedViewsQueryKey });
     } catch (err) {
       setScenarioError(formatApiError(err).guidance);
     }
@@ -658,25 +661,36 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       : Boolean(owned?.shared_with_tenant);
     try {
       if (owned) {
-        await updateSavedView(owned.id, {
-          name: trimmed,
-          route: pathname,
-          params,
-          shared_with_tenant: shared,
-          expected_version: owned.version,
-        });
+        await withIdempotency((idempotencyKey) =>
+          updateSavedView(
+            owned.id,
+            {
+              name: trimmed,
+              route: pathname,
+              params,
+              shared_with_tenant: shared,
+              expected_version: owned.version,
+            },
+            idempotencyKey,
+          ),
+        );
       } else {
-        await saveSavedView({
-          name: trimmed,
-          route: pathname,
-          params,
-          shared_with_tenant: shared,
-        });
+        await withIdempotency((idempotencyKey) =>
+          saveSavedView(
+            {
+              name: trimmed,
+              route: pathname,
+              params,
+              shared_with_tenant: shared,
+            },
+            idempotencyKey,
+          ),
+        );
       }
       setName("");
       setShareView(false);
       setViewNotice(true);
-      setViewsRevision((value) => value + 1);
+      await queryClient.invalidateQueries({ queryKey: savedViewsQueryKey });
     } catch (err) {
       setScenarioError(formatApiError(err).guidance);
     }
@@ -822,9 +836,8 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               aria-label={copy.exportCsv}
               title={copy.exportCsv}
               onClick={() =>
-                void downloadInsightsCsv(
-                  EXPORT_PATHS[pathname],
-                  searchParams.toString(),
+                void withIdempotency((idempotencyKey) =>
+                  downloadInsightsCsv(EXPORT_PATHS[pathname], searchParams.toString(), idempotencyKey),
                 ).catch((err) => setScenarioError(formatApiError(err).guidance))
               }
             >

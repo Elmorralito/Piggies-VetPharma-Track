@@ -1,6 +1,9 @@
 "use client";
 
-import { FormEvent, Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormEvent, Fragment, useId, useMemo, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FeedbackFlash } from "@/components/FeedbackFlash";
@@ -20,7 +23,7 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { hasTenantAdmin } from "@/lib/acl";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import {
   formatLocaleNameSummary,
@@ -38,26 +41,108 @@ export default function AdminProductionStagesPage() {
   const t = useMessages();
   const a = t.admin;
   const { locale } = useLocale();
+  const queryClient = useQueryClient();
+  const isAdmin = hasTenantAdmin(auth);
+  const stagesQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource("admin-production-stages")
+        .lists(),
+    [auth.tenant_id, auth.user_id],
+  );
   const appliesId = useId();
   const createLocaleBlockId = useId();
   const editLocaleBlockId = useId();
   const listHeadingId = useId();
-  const mutateLock = useRef(false);
-  const reloadAbort = useRef<AbortController | null>(null);
-  const [stages, setStages] = useState<ProductionStage[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const [mutationError, setMutationError] = useState<{ title: string; guidance: string } | null>(null);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [createLocaleRows, setCreateLocaleRows] = useState<LocaleNameRow[]>([]);
   const [editLocaleRows, setEditLocaleRows] = useState<LocaleNameRow[]>([]);
-  const [busy, setBusy] = useState<BusyKind>(null);
+  const [busyKind, setBusyKind] = useState<BusyKind>(null);
   const [busyStageId, setBusyStageId] = useState<string | null>(null);
-  const [listLoading, setListLoading] = useState(true);
 
   const tenantDefaultLocale = settings.default_locale as Locale;
   const defaultNameHelp = a.localeDefaultNameHelp.replace("{language}", LOCALE_LABELS[tenantDefaultLocale]);
+
+  const stagesQuery = useQuery({
+    queryKey: stagesQueryKey,
+    enabled: isAdmin,
+    queryFn: async ({ signal }) => {
+      const data = await apiFetch<{ items: ProductionStage[] }>("admin/production-stages", {
+        signal,
+      });
+      return data.items ?? [];
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: idempotentMutation(
+      async (
+        body: {
+          code: string;
+          name: string;
+          name_es?: string | null;
+          description: string | null;
+          applies_to_all: boolean;
+        },
+        idempotencyKey: string,
+      ) => {
+        await apiFetch("admin/production-stages", {
+          method: "POST",
+          idempotencyKey,
+          body,
+        });
+      },
+    ),
+    onSuccess: async () => {
+      setCreateLocaleRows([]);
+      setFeedback({ tone: "ok", text: a.productionStageCreated });
+      await queryClient.invalidateQueries({ queryKey: stagesQueryKey });
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_PRODUCTION_STAGE") {
+        setFeedback({ tone: "exists", text: a.productionStageExists });
+        return;
+      }
+      setMutationError(formatApiError(err));
+    },
+    onSettled: () => {
+      setBusyKind(null);
+    },
+  });
+
+  const patchMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { id: string; body: Record<string, unknown>; message: string },
+      void
+    >(async (vars, idempotencyKey) => {
+      await apiFetch(`admin/production-stages/${vars.id}`, {
+        method: "PATCH",
+        idempotencyKey,
+        body: vars.body,
+      });
+    }),
+    onSuccess: async (_data, vars) => {
+      setFeedback({ tone: "ok", text: vars.message });
+      await queryClient.invalidateQueries({ queryKey: stagesQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+    },
+    onSettled: () => {
+      setBusyKind(null);
+      setBusyStageId(null);
+    },
+  });
+
+  const stages = useMemo(() => stagesQuery.data ?? [], [stagesQuery.data]);
+  const listLoading = stagesQuery.isPending;
 
   const stageColumns = useMemo<TableColumnDef[]>(
     () => [
@@ -93,42 +178,7 @@ export default function AdminProductionStagesPage() {
   );
   const stagePaging = usePagedList(sortedStages, stagePrefs.pageSize);
 
-  async function reload() {
-    reloadAbort.current?.abort();
-    const controller = new AbortController();
-    reloadAbort.current = controller;
-    const data = await apiFetch<{ items: ProductionStage[] }>("admin/production-stages", {
-      signal: controller.signal,
-    });
-    if (controller.signal.aborted) return;
-    setStages(data.items ?? []);
-  }
-
-  useEffect(() => {
-    if (!hasTenantAdmin(auth)) {
-      setListLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setListLoading(true);
-    void reload()
-      .catch((err) => {
-        if (cancelled) return;
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(formatApiError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setListLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      reloadAbort.current?.abort();
-    };
-    // auth identity is the gate; reload closes over the latest abort ref.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auth]);
-
-  if (!hasTenantAdmin(auth)) {
+  if (!isAdmin) {
     return (
       <div className="max-w-xl min-w-0">
         <ErrorPanel title={a.accessDeniedTitle} guidance={a.accessDeniedGuidance} />
@@ -136,9 +186,12 @@ export default function AdminProductionStagesPage() {
     );
   }
 
+  const busy = createMutation.isPending || patchMutation.isPending ? busyKind : null;
+  const error = mutationError ?? (stagesQuery.error ? formatApiError(stagesQuery.error) : null);
+
   async function onCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (mutateLock.current || busy) return;
+    if (createMutation.isPending || patchMutation.isPending) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const code = String(data.get("code") || "").trim();
@@ -147,35 +200,20 @@ export default function AdminProductionStagesPage() {
     const description = String(data.get("description") || "").trim();
     if (!name) return;
 
-    mutateLock.current = true;
-    setBusy("create");
-    setError(null);
+    setBusyKind("create");
+    setMutationError(null);
     setFeedback(null);
     try {
-      await apiFetch("admin/production-stages", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          code,
-          name: stored.name,
-          name_es: stored.name_es,
-          description: description || null,
-          applies_to_all: data.get("applies_to_all") === "on",
-        },
+      await createMutation.mutateAsync({
+        code,
+        name: stored.name,
+        name_es: stored.name_es,
+        description: description || null,
+        applies_to_all: data.get("applies_to_all") === "on",
       });
       form.reset();
-      setCreateLocaleRows([]);
-      setFeedback({ tone: "ok", text: a.productionStageCreated });
-      await reload();
-    } catch (err) {
-      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_PRODUCTION_STAGE") {
-        setFeedback({ tone: "exists", text: a.productionStageExists });
-        return;
-      }
-      setError(formatApiError(err));
-    } finally {
-      mutateLock.current = false;
-      setBusy(null);
+    } catch {
+      // Handled in createMutation.onError
     }
   }
 
@@ -185,28 +223,16 @@ export default function AdminProductionStagesPage() {
     message: string,
     kind: Exclude<BusyKind, "create" | null>,
   ): Promise<boolean> {
-    if (mutateLock.current || busy) return false;
-    mutateLock.current = true;
-    setBusy(kind);
+    if (createMutation.isPending || patchMutation.isPending) return false;
+    setBusyKind(kind);
     setBusyStageId(stage.id);
-    setError(null);
+    setMutationError(null);
     setFeedback(null);
     try {
-      await apiFetch(`admin/production-stages/${stage.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
-      setFeedback({ tone: "ok", text: message });
-      await reload();
+      await patchMutation.mutateAsync({ id: stage.id, body, message });
       return true;
-    } catch (err) {
-      setError(formatApiError(err));
+    } catch {
       return false;
-    } finally {
-      mutateLock.current = false;
-      setBusy(null);
-      setBusyStageId(null);
     }
   }
 
@@ -218,7 +244,7 @@ export default function AdminProductionStagesPage() {
     setEditDescription(stage.description ?? "");
     setEditLocaleRows(split.rows);
     setFeedback(null);
-    setError(null);
+    setMutationError(null);
   }
 
   function cancelEdit() {
@@ -232,7 +258,7 @@ export default function AdminProductionStagesPage() {
   async function saveLabels(stage: ProductionStage) {
     const name = editName.trim();
     if (!name) {
-      setError({
+      setMutationError({
         title: t.errors.invalidProductionStage,
         guidance: defaultNameHelp,
       });

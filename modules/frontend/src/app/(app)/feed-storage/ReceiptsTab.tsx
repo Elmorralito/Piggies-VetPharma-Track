@@ -2,13 +2,15 @@
 
 
 import { Select } from "@/components/Select";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { FeedWeightPreview } from "@/components/FeedWeightPreview";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import {
   allowedInboundUnitsForBin,
   barnsForStage,
@@ -91,14 +93,12 @@ export function ReceiptsTab({
   const [supplierId, setSupplierId] = useState("");
   const [uploadBarnId, setUploadBarnId] = useState("");
   const [uploadBinId, setUploadBinId] = useState("");
-  const [uploading, setUploading] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const [receiveDrafts, setReceiveDrafts] = useState<
     Record<string, ReceiveDraft>
   >({});
-  const [receivingLineId, setReceivingLineId] = useState<string | null>(null);
   // Feed stage the receipt gave each item, by purchase order then item. Routes the default bin to the right barn.
   const [stageByOrder, setStageByOrder] = useState<Record<string, Record<string, string>>>({});
   // Orders whose receipt was already read. A stage does not change once the order is confirmed.
@@ -219,68 +219,82 @@ export function ReceiptsTab({
     return text.replace("{stage}", stage);
   }
 
-  async function onUploadReceipt(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const file = fileRef.current?.files?.[0];
-    if (!siteTree || !supplierId || !uploadBarnId || !file) return;
-    setUploading(true);
-    try {
+  const uploadMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { siteId: string; supplierId: string; uploadBarnId: string; uploadBinId: string; file: File },
+      unknown
+    >(async ({ siteId, supplierId: supId, uploadBarnId: bId, uploadBinId: binIdVal, file }, idempotencyKey) => {
       const created = await apiFetch<ReceiptImport>("procurement/receipt-imports", {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
+        idempotencyKey: `${idempotencyKey}:create`,
         body: {
-          supplier_id: supplierId,
-          destination_site_id: siteTree.id,
-          destination_barn_id: uploadBarnId,
+          supplier_id: supId,
+          destination_site_id: siteId,
+          destination_barn_id: bId,
           intake_context: "feed_mill",
-          ...(uploadBinId ? { destination_bin_id: uploadBinId } : {}),
+          ...(binIdVal ? { destination_bin_id: binIdVal } : {}),
         },
       });
       const content_base64 = await fileToBase64(file);
-      await apiFetch(`procurement/receipt-imports/${created.id}/document`, {
+      return apiFetch(`procurement/receipt-imports/${created.id}/document`, {
         method: "PUT",
-        idempotencyKey: newIdempotencyKey(),
+        idempotencyKey: `${idempotencyKey}:doc`,
         body: { filename: file.name, content_base64 },
       });
+    }),
+    onSuccess: () => {
       if (fileRef.current) fileRef.current.value = "";
       setSelectedFileName(null);
       onSuccess(fs.receiptsOpenIntake);
-      await loadData();
-    } catch (err) {
-      onError(formatApiError(err));
-    } finally {
-      setUploading(false);
-    }
+      void loadData();
+    },
+    onError: (err) => onError(formatApiError(err)),
+  });
+
+  const receiveLineMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { lineId: string; qty: string; uom: string; body: Record<string, unknown> },
+      unknown
+    >(({ body }, idempotencyKey) =>
+      apiFetch("procurement/receive-line", { method: "POST", idempotencyKey, body }),
+    ),
+    onSuccess: (_, { qty, uom }) => {
+      onSuccess(fs.receiptsReceiveSuccess.replace("{qty}", qty).replace("{uom}", uom));
+      void Promise.all([loadData(), onReload()]);
+    },
+    onError: (err) => onError(formatApiError(err)),
+  });
+
+  const uploading = uploadMutation.isPending;
+  const receivingLineId = receiveLineMutation.isPending ? receiveLineMutation.variables.lineId : null;
+
+  function onUploadReceipt(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const file = fileRef.current?.files?.[0];
+    if (!siteTree || !supplierId || !uploadBarnId || !file) return;
+    uploadMutation.mutate({ siteId: siteTree.id, supplierId, uploadBarnId, uploadBinId, file });
   }
 
   /** ``draft`` is what the row shows, including the defaults the user did not change. */
-  async function receiveLine(line: PoLine, draft: ReceiveDraft) {
+  function receiveLine(line: PoLine, draft: ReceiveDraft) {
     const binId = draft.binId || eligibleBins[0]?.bin.id || "";
     const qty = draft.qty;
     const uom = draft.uom || line.qty_uom;
     if (!binId || !qty || !uom) return;
-    setReceivingLineId(line.line_id);
-    try {
-      await apiFetch("procurement/receive-line", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          purchase_order_line_id: line.line_id,
-          bin_id: binId,
-          quantity: qty,
-          qty_uom: uom,
-          unit_cost: line.unit_cost,
-          currency: line.currency,
-          ...(draft.lotCode.trim() ? { lot_code: draft.lotCode.trim() } : {}),
-        },
-      });
-      onSuccess(fs.receiptsReceiveSuccess.replace("{qty}", qty).replace("{uom}", uom));
-      await Promise.all([loadData(), onReload()]);
-    } catch (err) {
-      onError(formatApiError(err));
-    } finally {
-      setReceivingLineId(null);
-    }
+    receiveLineMutation.mutate({
+      lineId: line.line_id,
+      qty,
+      uom,
+      body: {
+        purchase_order_line_id: line.line_id,
+        bin_id: binId,
+        quantity: qty,
+        qty_uom: uom,
+        unit_cost: line.unit_cost,
+        currency: line.currency,
+        ...(draft.lotCode.trim() ? { lot_code: draft.lotCode.trim() } : {}),
+      },
+    });
   }
 
   return (

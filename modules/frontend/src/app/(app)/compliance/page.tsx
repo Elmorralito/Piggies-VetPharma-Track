@@ -2,7 +2,10 @@
 
 
 import { Select } from "@/components/Select";
-import { FormEvent, useEffect, useState } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -12,7 +15,7 @@ import { saveCustomCode } from "@/lib/customCodes";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
@@ -27,22 +30,40 @@ type Vfd = {
   revoked_at?: string | null;
 };
 
+type ComplianceBundle = {
+  items: InventoryItem[];
+  groups: AnimalGroup[];
+  vfds: Vfd[];
+};
+
+const EMPTY_ITEMS: InventoryItem[] = [];
+const EMPTY_GROUPS: AnimalGroup[] = [];
+const EMPTY_VFDS: Vfd[] = [];
+
 export default function CompliancePage() {
   const t = useMessages();
   const c = t.common;
   const cp = t.compliance;
-  const { sites, settings } = useSelectedBin();
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [groups, setGroups] = useState<AnimalGroup[]>([]);
-  const [vfds, setVfds] = useState<Vfd[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const { auth, sites, settings } = useSelectedBin();
+  const queryClient = useQueryClient();
+  const queryKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const complianceResource = useMemo(() => queryKeys.resource("compliance"), [queryKeys]);
+  const siteId = sites[0]?.id;
+  const [actionError, setActionError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [evidence, setEvidence] = useState<string | null>(null);
   const [clearance, setClearance] = useState<string | null>(null);
 
-  async function reload() {
-    try {
-      const siteId = sites[0]?.id;
+  const complianceQuery = useQuery({
+    queryKey: useMemo(
+      () => complianceResource.detail(siteId ?? "none"),
+      [complianceResource, siteId],
+    ),
+    enabled: settings.compliance_module_enabled,
+    queryFn: async (): Promise<ComplianceBundle> => {
       const [i, g, v] = await Promise.all([
         getInventoryItems(),
         siteId
@@ -56,79 +77,88 @@ export default function CompliancePage() {
             })
           : Promise.resolve({ items: [] as Vfd[] }),
       ]);
-      setItems(i);
-      setGroups(g.items ?? []);
-      setVfds(v.items ?? []);
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
+      return { items: i, groups: g.items ?? [], vfds: v.items ?? [] };
+    },
+  });
 
-  useEffect(() => {
-    if (!settings.compliance_module_enabled) return;
-    void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload is redeclared each render
-  }, [sites, settings.compliance_module_enabled]);
+  const items = complianceQuery.data?.items ?? EMPTY_ITEMS;
+  const groups = complianceQuery.data?.groups ?? EMPTY_GROUPS;
+  const vfds = complianceQuery.data?.vfds ?? EMPTY_VFDS;
+  const error =
+    actionError ?? (complianceQuery.error ? formatApiError(complianceQuery.error) : null);
 
-  async function createGroup(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    try {
+  const createGroupMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { site_id: string; name: string; customCode: string },
+      { id: string }
+    >(async ({ site_id, name, customCode }, idempotencyKey) => {
       const created = await apiFetch<{ id: string }>("compliance/animal-groups", {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          site_id: String(form.get("site_id")),
-          name: String(form.get("name")),
-        },
+        idempotencyKey,
+        body: { site_id, name },
       });
-      const customCode = String(form.get("custom_code") || "").trim();
       if (customCode) await saveCustomCode("animal_group", created.id, customCode);
+      return created;
+    }),
+    onSuccess: () => {
+      setActionError(null);
       setMessage(cp.groupCreated);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
+      void queryClient.invalidateQueries({ queryKey: complianceResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
 
-  async function issueVfd(event: FormEvent<HTMLFormElement>) {
+  const issueVfdMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, unknown>((body, idempotencyKey) =>
+      apiFetch("compliance/vfds", { method: "POST", idempotencyKey, body }),
+    ),
+    onSuccess: () => {
+      setActionError(null);
+      setMessage(cp.vfdIssued);
+      void queryClient.invalidateQueries({ queryKey: complianceResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  const revokeVfdMutation = useMutation({
+    mutationFn: idempotentMutation<string, unknown>((id, idempotencyKey) =>
+      apiFetch(`compliance/vfds/${id}/revoke`, { method: "POST", idempotencyKey, body: {} }),
+    ),
+    onSuccess: () => {
+      setActionError(null);
+      setMessage(cp.vfdRevoked);
+      void queryClient.invalidateQueries({ queryKey: complianceResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  function createGroup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    try {
-      await apiFetch("compliance/vfds", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          authorization_code: String(form.get("authorization_code")),
-          item_id: String(form.get("item_id")),
-          animal_group_id: String(form.get("animal_group_id")),
-          dose_limit: String(form.get("dose_limit")),
-          dose_uom: String(form.get("dose_uom")),
-          ...(optionalIsoDateTime(form.get("valid_from"))
-            ? { valid_from: optionalIsoDateTime(form.get("valid_from")) }
-            : {}),
-          valid_to: new Date(String(form.get("valid_to"))).toISOString(),
-        },
-      });
-      setMessage(cp.vfdIssued);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    createGroupMutation.mutate({
+      site_id: String(form.get("site_id")),
+      name: String(form.get("name")),
+      customCode: String(form.get("custom_code") || "").trim(),
+    });
   }
 
-  async function revoke(id: string) {
-    try {
-      await apiFetch(`compliance/vfds/${id}/revoke`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {},
-      });
-      setMessage(cp.vfdRevoked);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+  function issueVfd(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const validFrom = optionalIsoDateTime(form.get("valid_from"));
+    issueVfdMutation.mutate({
+      authorization_code: String(form.get("authorization_code")),
+      item_id: String(form.get("item_id")),
+      animal_group_id: String(form.get("animal_group_id")),
+      dose_limit: String(form.get("dose_limit")),
+      dose_uom: String(form.get("dose_uom")),
+      ...(validFrom ? { valid_from: validFrom } : {}),
+      valid_to: new Date(String(form.get("valid_to"))).toISOString(),
+    });
+  }
+
+  function revoke(id: string) {
+    revokeVfdMutation.mutate(id);
   }
 
   async function loadEvidence(event: FormEvent<HTMLFormElement>) {
@@ -138,7 +168,7 @@ export default function CompliancePage() {
       const data = await apiFetch<unknown>(`compliance/vfds/${String(form.get("vfd_id"))}/evidence`);
       setEvidence(JSON.stringify(data, null, 2));
     } catch (err) {
-      setError(formatApiError(err));
+      setActionError(formatApiError(err));
     }
   }
 
@@ -152,7 +182,7 @@ export default function CompliancePage() {
       );
       setClearance(JSON.stringify(data, null, 2));
     } catch (err) {
-      setError(formatApiError(err));
+      setActionError(formatApiError(err));
     }
   }
 
@@ -187,7 +217,13 @@ export default function CompliancePage() {
         <FormField label={c.name} description={c.nameHelp}>
           <input name="name" required placeholder={c.name} className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="vp-btn-primary ">{c.create}</button>
+        <button
+          type="submit"
+          disabled={createGroupMutation.isPending}
+          className="vp-btn-primary disabled:opacity-50"
+        >
+          {c.create}
+        </button>
       </form>
 
       <form onSubmit={issueVfd} className="grid sm:grid-cols-2 gap-4 vp-panel">
@@ -228,7 +264,13 @@ export default function CompliancePage() {
         <FormField label={cp.validTo} description={cp.validToHelp}>
           <input name="valid_to" required type="datetime-local" className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="sm:col-span-2 vp-btn-primary py-2">{cp.issueVfdButton}</button>
+        <button
+          type="submit"
+          disabled={issueVfdMutation.isPending}
+          className="sm:col-span-2 vp-btn-primary py-2 disabled:opacity-50"
+        >
+          {cp.issueVfdButton}
+        </button>
       </form>
 
       <ul className="vp-list divide-y divide-line">
@@ -239,7 +281,12 @@ export default function CompliancePage() {
               {v.revoked_at ? ` · ${cp.revokedSuffix}` : ""}
             </span>
             {!v.revoked_at ? (
-              <button type="button" className="underline text-block" onClick={() => void revoke(v.id)}>
+              <button
+                type="button"
+                disabled={revokeVfdMutation.isPending}
+                className="underline text-block disabled:opacity-50"
+                onClick={() => revoke(v.id)}
+              >
                 {cp.revoke}
               </button>
             ) : null}

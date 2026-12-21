@@ -1,7 +1,9 @@
 "use client";
 
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -13,28 +15,28 @@ import { hasTenantAdmin } from "@/lib/acl";
 export default function UserManagementPage() {
   const { auth } = useSelectedBin();
   const t = useMessages();
-  const [pendingAccessRequests, setPendingAccessRequests] = useState(0);
+  const isAdmin = hasTenantAdmin(auth);
+  const accessRequestsQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource("admin-access-requests")
+        .lists(),
+    [auth.tenant_id, auth.user_id],
+  );
 
-  useEffect(() => {
-    if (!hasTenantAdmin(auth)) {
-      setPendingAccessRequests(0);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const body = await apiFetch<{ items: unknown[] }>("admin/access-requests");
-        if (!cancelled) setPendingAccessRequests(body.items?.length ?? 0);
-      } catch {
-        if (!cancelled) setPendingAccessRequests(0);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [auth]);
+  const accessRequestsQuery = useQuery({
+    queryKey: accessRequestsQueryKey,
+    enabled: isAdmin,
+    queryFn: async () => {
+      const body = await apiFetch<{ items: unknown[] }>("admin/access-requests");
+      return body.items ?? [];
+    },
+  });
 
-  if (!hasTenantAdmin(auth)) {
+  if (!isAdmin) {
     return (
       <div className="max-w-xl">
         <ErrorPanel
@@ -44,6 +46,8 @@ export default function UserManagementPage() {
       </div>
     );
   }
+
+  const pendingAccessRequests = accessRequestsQuery.data?.length ?? 0;
 
   const links = [
     {

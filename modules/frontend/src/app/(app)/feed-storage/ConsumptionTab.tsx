@@ -2,12 +2,14 @@
 
 
 import { Select } from "@/components/Select";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { FeedWeightPreview } from "@/components/FeedWeightPreview";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { allowedConsumeUnitsForBin, findBinInTree, type UnitOption } from "@/lib/feedStorage";
 import type { FeedBinStorage, InventoryItem, SiteNode } from "@/lib/types";
 
@@ -49,7 +51,19 @@ export function ConsumptionTab({
   const [lots, setLots] = useState<LotOption[]>([]);
   const [qty, setQty] = useState("");
   const [uom, setUom] = useState("");
-  const [busy, setBusy] = useState(false);
+
+  const consumeMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, unknown>((body, idempotencyKey) =>
+      apiFetch("stock/consume", { method: "POST", idempotencyKey, body }),
+    ),
+    onSuccess: () => {
+      setQty("");
+      onSuccess(fs.consumeSuccess);
+      void onReload();
+    },
+    onError: (err) => onError(formatApiError(err)),
+  });
+  const busy = consumeMutation.isPending;
 
   useEffect(() => {
     if (bins.length > 0 && !bins.some((b) => b.bin_id === binId)) {
@@ -113,34 +127,20 @@ export function ConsumptionTab({
     };
   }, [binId, fefoEnabled, itemId]);
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!binId || !itemId || !qty || !uom) return;
-    setBusy(true);
-    try {
-      await apiFetch("stock/consume", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          bin_id: binId,
-          lines: [
-            {
-              item_id: itemId,
-              quantity: qty,
-              quantity_uom: uom,
-              ...(fefoEnabled ? {} : { lot_id: lotId }),
-            },
-          ],
+    consumeMutation.mutate({
+      bin_id: binId,
+      lines: [
+        {
+          item_id: itemId,
+          quantity: qty,
+          quantity_uom: uom,
+          ...(fefoEnabled ? {} : { lot_id: lotId }),
         },
-      });
-      setQty("");
-      onSuccess(fs.consumeSuccess);
-      await onReload();
-    } catch (err) {
-      onError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
+      ],
+    });
   }
 
   return (

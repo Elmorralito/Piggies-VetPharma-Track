@@ -2,8 +2,11 @@
 
 
 import { Select } from "@/components/Select";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -12,9 +15,13 @@ import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
+
+const EMPTY_ITEMS: InventoryItem[] = [];
+const EMPTY_POLICIES: StockPolicy[] = [];
+const EMPTY_REQUESTS: Request[] = [];
 
 type Request = {
   request_id: string;
@@ -64,121 +71,161 @@ export default function ReplenishmentPage() {
   const t = useMessages();
   const c = t.common;
   const r = t.replenishment;
-  const { selectedBinId, settings } = useSelectedBin();
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [policies, setPolicies] = useState<StockPolicy[]>([]);
-  const [requests, setRequests] = useState<Request[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const { auth, selectedBinId, settings } = useSelectedBin();
+  const queryClient = useQueryClient();
+  const queryKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const replenishmentResource = useMemo(() => queryKeys.resource("replenishment"), [queryKeys]);
+  const [actionError, setActionError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [seedItem, setSeedItem] = useState("");
   const [aiPriorities, setAiPriorities] = useState<Record<string, PrioritizedDraftItem>>({});
   const [aiDegraded, setAiDegraded] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
   useEffect(() => {
     setSeedItem(new URLSearchParams(window.location.search).get("item_id") ?? "");
   }, []);
 
-  async function reload() {
-    try {
+  const replenishmentQuery = useQuery({
+    queryKey: useMemo(() => replenishmentResource.list(), [replenishmentResource]),
+    enabled: settings.replenishment_module_enabled,
+    queryFn: async () => {
       const [i, p, req] = await Promise.all([
         getInventoryItems(),
         apiFetch<{ items: StockPolicy[] }>("replenishment/policies"),
         apiFetch<{ items: Request[] }>("replenishment/requests", { searchParams: { limit: "50" } }),
       ]);
-      setItems(i);
-      setPolicies(p.items ?? []);
-      setRequests(req.items ?? []);
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
+      return { items: i, policies: p.items ?? [], requests: req.items ?? [] };
+    },
+  });
 
-  useEffect(() => {
-    if (!settings.replenishment_module_enabled) return;
-    void reload();
-  }, [settings.replenishment_module_enabled]);
+  const items = replenishmentQuery.data?.items ?? EMPTY_ITEMS;
+  const policies = replenishmentQuery.data?.policies ?? EMPTY_POLICIES;
+  const requests = replenishmentQuery.data?.requests ?? EMPTY_REQUESTS;
+  const error =
+    actionError ?? (replenishmentQuery.error ? formatApiError(replenishmentQuery.error) : null);
 
-  async function upsertPolicy(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedBinId) {
-      setError({ title: c.binRequiredTitle, guidance: r.binRequiredGuidance });
-      return;
-    }
-    const form = new FormData(event.currentTarget);
-    try {
-      await apiFetch("replenishment/policies", {
-        method: "PUT",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          item_id: String(form.get("item_id")),
-          bin_id: selectedBinId,
-          average_daily_demand: String(form.get("average_daily_demand")),
-          lead_time_days: Number(form.get("lead_time_days")),
-          safety_stock: String(form.get("safety_stock")),
-          quantity_uom: String(form.get("quantity_uom")),
-          is_active: true,
-        },
-      });
+  const upsertPolicyMutation = useMutation({
+    mutationFn: idempotentMutation<Record<string, unknown>, unknown>((body, idempotencyKey) =>
+      apiFetch("replenishment/policies", { method: "PUT", idempotencyKey, body }),
+    ),
+    onSuccess: () => {
+      setActionError(null);
       setMessage(r.policySaved);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
+      void queryClient.invalidateQueries({ queryKey: replenishmentResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
 
-  async function evaluatePolicies() {
-    setError(null);
-    try {
-      const result = await apiFetch<EvaluateResult>("replenishment/evaluate", {
+  const evaluateMutation = useMutation({
+    mutationFn: idempotentMutation<void, EvaluateResult>((_, idempotencyKey) =>
+      apiFetch<EvaluateResult>("replenishment/evaluate", {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
+        idempotencyKey,
         body: {},
-      });
+      }),
+    ),
+    onSuccess: (result) => {
+      setActionError(null);
       setMessage(
         r.evaluateResult
           .replace("{evaluated}", String(result.policies_evaluated))
           .replace("{created}", String(result.drafts_created.length))
           .replace("{skipped}", String(result.drafts_skipped_duplicate)),
       );
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
+      void queryClient.invalidateQueries({ queryKey: replenishmentResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
 
-  async function decide(id: string, version: number, action: "approve" | "reject") {
-    try {
-      await apiFetch(`replenishment/requests/${id}/${action}`, {
+  const decideMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { id: string; version: number; action: "approve" | "reject" },
+      unknown
+    >(({ id, version, action }, idempotencyKey) =>
+      apiFetch(`replenishment/requests/${id}/${action}`, {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          expected_version: version,
-        },
-      });
+        idempotencyKey,
+        body: { expected_version: version },
+      }),
+    ),
+    onSuccess: (_, { action }) => {
+      setActionError(null);
       setMessage(action === "approve" ? r.requestApproved : r.requestRejected);
-      await reload();
-    } catch (err) {
+      void queryClient.invalidateQueries({ queryKey: replenishmentResource.all });
+    },
+    onError: (err) => {
+      setActionError(formatApiError(err));
       if (err instanceof ApiClientError && err.errorCode === "STALE_VERSION") {
-        setError(formatApiError(err));
-        await reload();
-        return;
+        void queryClient.invalidateQueries({ queryKey: replenishmentResource.all });
       }
-      setError(formatApiError(err));
+    },
+  });
+
+  const dispatchMutation = useMutation({
+    mutationFn: idempotentMutation<string, unknown>((id, idempotencyKey) =>
+      apiFetch(`replenishment/requests/${id}/dispatch`, {
+        method: "POST",
+        idempotencyKey,
+        body: {},
+      }),
+    ),
+    onSuccess: () => {
+      setActionError(null);
+      setMessage(r.dispatched);
+      void queryClient.invalidateQueries({ queryKey: replenishmentResource.all });
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  const aiPrioritizeMutation = useMutation({
+    mutationFn: idempotentMutation<void, AiPrioritizeResponse>((_, idempotencyKey) =>
+      apiFetch<AiPrioritizeResponse>("replenishment/requests/ai-prioritize", {
+        method: "POST",
+        idempotencyKey,
+        body: { limit: 20 },
+      }),
+    ),
+    onSuccess: (res) => {
+      setActionError(null);
+      const mapped: Record<string, PrioritizedDraftItem> = {};
+      for (const item of res.items) mapped[item.request_id] = item;
+      setAiPriorities(mapped);
+      setAiDegraded(res.degraded);
+    },
+    onError: (err) => setActionError(formatApiError(err)),
+  });
+
+  function upsertPolicy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedBinId) {
+      setActionError({ title: c.binRequiredTitle, guidance: r.binRequiredGuidance });
+      return;
     }
+    const form = new FormData(event.currentTarget);
+    upsertPolicyMutation.mutate({
+      item_id: String(form.get("item_id")),
+      bin_id: selectedBinId,
+      average_daily_demand: String(form.get("average_daily_demand")),
+      lead_time_days: Number(form.get("lead_time_days")),
+      safety_stock: String(form.get("safety_stock")),
+      quantity_uom: String(form.get("quantity_uom")),
+      is_active: true,
+    });
   }
 
-  async function dispatch(id: string) {
-    try {
-      await apiFetch(`replenishment/requests/${id}/dispatch`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {},
-      });
-      setMessage(r.dispatched);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+  function evaluatePolicies() {
+    setActionError(null);
+    evaluateMutation.mutate(undefined);
+  }
+
+  function decide(id: string, version: number, action: "approve" | "reject") {
+    decideMutation.mutate({ id, version, action });
+  }
+
+  function dispatch(id: string) {
+    dispatchMutation.mutate(id);
   }
 
   if (!settings.replenishment_module_enabled) {
@@ -189,25 +236,12 @@ export default function ReplenishmentPage() {
     );
   }
 
-  async function prioritizeDraftsAi() {
-    setAiLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch<AiPrioritizeResponse>("replenishment/requests/ai-prioritize", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: { limit: 20 },
-      });
-      const mapped: Record<string, PrioritizedDraftItem> = {};
-      for (const item of res.items) mapped[item.request_id] = item;
-      setAiPriorities(mapped);
-      setAiDegraded(res.degraded);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setAiLoading(false);
-    }
+  function prioritizeDraftsAi() {
+    setActionError(null);
+    aiPrioritizeMutation.mutate(undefined);
   }
+
+  const aiLoading = aiPrioritizeMutation.isPending;
 
   return (
     <div className="space-y-6 w-full min-w-0">
@@ -245,7 +279,13 @@ export default function ReplenishmentPage() {
         <FormField label={r.safetyStock} description={r.safetyStockHelp}>
           <input name="safety_stock" required placeholder={r.safetyStock} className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="vp-btn-primary ">{r.savePolicy}</button>
+        <button
+          type="submit"
+          disabled={upsertPolicyMutation.isPending}
+          className="vp-btn-primary disabled:opacity-50"
+        >
+          {r.savePolicy}
+        </button>
       </form>
 
       <div className="vp-list">
@@ -289,8 +329,9 @@ export default function ReplenishmentPage() {
           ) : null}
           <button
             type="button"
-            className="vp-btn-primary px-4 py-2"
-            onClick={() => void evaluatePolicies()}
+            disabled={evaluateMutation.isPending}
+            className="vp-btn-primary px-4 py-2 disabled:opacity-50"
+            onClick={() => evaluatePolicies()}
           >
             {r.evaluatePolicies}
           </button>
@@ -338,15 +379,17 @@ export default function ReplenishmentPage() {
                 <div className="flex gap-3">
                   <button
                     type="button"
-                    className="underline text-teal"
-                    onClick={() => void decide(req.request_id, req.version, "approve")}
+                    disabled={decideMutation.isPending}
+                    className="underline text-teal disabled:opacity-50"
+                    onClick={() => decide(req.request_id, req.version, "approve")}
                   >
                     {r.approve}
                   </button>
                   <button
                     type="button"
-                    className="underline text-block"
-                    onClick={() => void decide(req.request_id, req.version, "reject")}
+                    disabled={decideMutation.isPending}
+                    className="underline text-block disabled:opacity-50"
+                    onClick={() => decide(req.request_id, req.version, "reject")}
                   >
                     {r.reject}
                   </button>
@@ -355,8 +398,9 @@ export default function ReplenishmentPage() {
               {req.status === "approved" ? (
                 <button
                   type="button"
-                  className="underline text-teal"
-                  onClick={() => void dispatch(req.request_id)}
+                  disabled={dispatchMutation.isPending}
+                  className="underline text-teal disabled:opacity-50"
+                  onClick={() => dispatch(req.request_id)}
                 >
                   {r.dispatch}
                 </button>

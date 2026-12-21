@@ -5,11 +5,15 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { useQuery } from "@tanstack/react-query";
 
 import { AuditStamp } from "@/components/AuditStamp";
+import { useSelectedBin } from "@/components/AppProviders";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
 import {
@@ -84,82 +88,104 @@ export function GlobalSearchBox({
 }: Props) {
   const t = useMessages();
   const s = t.search;
+  const { auth } = useSelectedBin();
+  const keys = useMemo(
+    () =>
+      auth.tenant_id
+        ? createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id })
+        : null,
+    [auth.tenant_id, auth.user_id],
+  );
   const listboxId = useId();
   const localRef = useRef<HTMLInputElement>(null);
   const ref = inputRef ?? localRef;
-  const [hits, setHits] = useState<GlobalSearchHit[]>([]);
-  const [searching, setSearching] = useState(false);
   const [pickedLabel, setPickedLabel] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
-  const [searchedOnce, setSearchedOnce] = useState(false);
+  const [debouncedValue, setDebouncedValue] = useState("");
+  const [layoutVisible, setLayoutVisible] = useState(false);
   const kindsKey = (kinds ?? []).join(",");
+  const trimmed = value.trim();
+  const skipRemote =
+    disabled ||
+    !remoteSearch ||
+    trimmed.length < 2 ||
+    Boolean(pickedLabel && trimmed === pickedLabel);
 
   useEffect(() => {
-    const trimmed = value.trim();
-    if (
-      disabled ||
-      !remoteSearch ||
-      trimmed.length < 2 ||
-      (pickedLabel && trimmed === pickedLabel)
-    ) {
-      setHits([]);
-      setSearching(false);
-      setSearchedOnce(false);
+    const handle = window.setTimeout(() => setDebouncedValue(trimmed), 280);
+    return () => window.clearTimeout(handle);
+  }, [trimmed]);
+
+  useEffect(() => {
+    const update = () => {
+      const input = ref.current;
+      setLayoutVisible(Boolean(input && input.getClientRects().length > 0));
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [debouncedValue, ref, skipRemote]);
+
+  const searchQuery = useQuery({
+    queryKey: [
+      ...(keys ? keys.resource("global-search").list() : ["global-search", "unauthenticated"]),
+      debouncedValue,
+      binId ?? "",
+      siteId ?? "",
+      kindsKey,
+    ],
+    enabled:
+      Boolean(keys) &&
+      layoutVisible &&
+      !skipRemote &&
+      debouncedValue.length >= 2 &&
+      debouncedValue === trimmed,
+    queryFn: async ({ signal }) => {
+      const params: Record<string, string | string[]> = {
+        q: debouncedValue,
+        limit: "20",
+      };
+      if (binId) params.bin_id = binId;
+      if (siteId) params.site_id = siteId;
+      if (kindsKey) params.kinds = kindsKey.split(",");
+      return apiFetch<GlobalSearchResponse>("search", {
+        searchParams: params,
+        signal,
+      });
+    },
+  });
+
+  const hits = skipRemote || pickedLabel ? [] : (searchQuery.data?.items ?? []);
+  const searching = searchQuery.isFetching;
+  const searchedOnce = !skipRemote && searchQuery.isFetched;
+
+  useEffect(() => {
+    if (skipRemote) {
       setOpen(false);
+      setActive(-1);
       return;
     }
-    const controller = new AbortController();
-    const handle = window.setTimeout(() => {
-      const input = ref.current;
-      // Hidden twin (md vs mobile) must not fire search; layout visibility is the gate.
-      if (input == null || input.getClientRects().length === 0) {
-        setSearching(false);
-        return;
+    if (searchQuery.isSuccess && searchQuery.dataUpdatedAt) {
+      setActive(-1);
+      setOpen(true);
+      if (searchQuery.data) {
+        onResult?.(searchQuery.data);
+        onError?.(null);
       }
-      void (async () => {
-        setSearching(true);
-        try {
-          const params: Record<string, string | string[]> = {
-            q: trimmed,
-            limit: "20",
-          };
-          if (binId) params.bin_id = binId;
-          if (siteId) params.site_id = siteId;
-          if (kindsKey) params.kinds = kindsKey.split(",");
-          const data = await apiFetch<GlobalSearchResponse>("search", {
-            searchParams: params,
-            signal: controller.signal,
-          });
-          if (controller.signal.aborted) return;
-          setHits(data.items ?? []);
-          setActive(-1);
-          setOpen(true);
-          setSearchedOnce(true);
-          onResult?.(data);
-          onError?.(null);
-        } catch (err) {
-          if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
-            return;
-          }
-          setHits([]);
-          onError?.(formatApiError(err));
-        } finally {
-          if (!controller.signal.aborted) setSearching(false);
-        }
-      })();
-    }, 280);
-    return () => {
-      window.clearTimeout(handle);
-      controller.abort();
-    };
+    }
     // onError/onResult are stable callbacks from the parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, binId, siteId, kindsKey, disabled, pickedLabel, remoteSearch]);
+  }, [skipRemote, searchQuery.isSuccess, searchQuery.dataUpdatedAt]);
+
+  useEffect(() => {
+    if (!searchQuery.error) return;
+    onError?.(formatApiError(searchQuery.error));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery.error]);
 
   function pick(hit: GlobalSearchHit) {
     setPickedLabel(hit.title);
-    setHits([]);
     setOpen(false);
     if (echoPick) onValueChange(hit.title);
     onPick(hit);
@@ -168,7 +194,6 @@ export function GlobalSearchBox({
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
       setOpen(false);
-      setHits([]);
       if (!value) ref.current?.blur();
       return;
     }

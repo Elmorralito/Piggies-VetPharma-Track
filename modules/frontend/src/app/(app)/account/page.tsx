@@ -1,7 +1,10 @@
 "use client";
 
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { ApiAccessTokens } from "@/components/ApiAccessTokens";
 import { useSelectedBin } from "@/components/AppProviders";
@@ -9,7 +12,7 @@ import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { grantRoleCodes, hasTenantAdmin } from "@/lib/acl";
 
 type ProfileResponse = {
@@ -20,51 +23,85 @@ type ProfileResponse = {
   linked_providers: string[];
 };
 
+type ProfilePatchBody = {
+  display_name?: string;
+  current_password?: string;
+  new_password?: string;
+};
+
 export default function AccountPage() {
   const { auth, sites, refreshAuth } = useSelectedBin();
   const t = useMessages();
+  const queryClient = useQueryClient();
+  const profileQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource("account-profile")
+        .details(),
+    [auth.tenant_id, auth.user_id],
+  );
   const [displayName, setDisplayName] = useState(auth.display_name ?? "");
   const [savedDisplayName, setSavedDisplayName] = useState(auth.display_name ?? "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [passwordChangeable, setPasswordChangeable] = useState(auth.password_changeable === true);
-  const [linkedProviders, setLinkedProviders] = useState<string[]>(auth.linked_providers ?? []);
-  const [email, setEmail] = useState(auth.email);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const [mutationError, setMutationError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [profileReady, setProfileReady] = useState(auth.password_changeable !== undefined);
 
   const canManageGrants = hasTenantAdmin(auth) || grantRoleCodes(auth).has("inventory_manager");
 
+  const profileQuery = useQuery({
+    queryKey: profileQueryKey,
+    queryFn: () => apiFetch<ProfileResponse>("auth/me"),
+  });
+
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const me = await apiFetch<ProfileResponse>("auth/me");
-        if (cancelled) return;
-        setEmail(me.email);
-        setDisplayName(me.display_name ?? "");
-        setSavedDisplayName(me.display_name ?? "");
-        setPasswordChangeable(me.password_changeable === true);
-        setLinkedProviders(me.linked_providers ?? []);
-        setProfileReady(true);
-      } catch (err) {
-        if (!cancelled) setError(formatApiError(err));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const me = profileQuery.data;
+    if (!me) return;
+    setDisplayName(me.display_name ?? "");
+    setSavedDisplayName(me.display_name ?? "");
+  }, [profileQuery.data]);
+
+  const updateProfileMutation = useMutation({
+    mutationFn: idempotentMutation<ProfilePatchBody, ProfileResponse>(
+      async (body, idempotencyKey) => {
+        return apiFetch<ProfileResponse>("auth/me", {
+          method: "PATCH",
+          body,
+          idempotencyKey,
+        });
+      },
+    ),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(profileQueryKey, updated);
+      setDisplayName(updated.display_name);
+      setSavedDisplayName(updated.display_name);
+      setCurrentPassword("");
+      setNewPassword("");
+      setMessage(t.account.saved);
+      setMutationError(null);
+      await refreshAuth();
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+      setMessage(null);
+    },
+  });
+
+  const email = profileQuery.data?.email ?? auth.email;
+  const passwordChangeable =
+    profileQuery.data?.password_changeable ?? auth.password_changeable === true;
+  const linkedProviders = profileQuery.data?.linked_providers ?? auth.linked_providers ?? [];
+  const profileReady = profileQuery.data !== undefined || auth.password_changeable !== undefined;
+  const busy = updateProfileMutation.isPending;
+  const error =
+    mutationError ?? (profileQuery.error ? formatApiError(profileQuery.error) : null);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const body: {
-      display_name?: string;
-      current_password?: string;
-      new_password?: string;
-    } = {};
+    const body: ProfilePatchBody = {};
     const trimmedName = displayName.trim();
     if (trimmedName && trimmedName !== savedDisplayName.trim()) {
       body.display_name = trimmedName;
@@ -75,31 +112,10 @@ export default function AccountPage() {
     }
     if (body.display_name == null && body.new_password == null) {
       setMessage(null);
-      setError(null);
+      setMutationError(null);
       return;
     }
-    try {
-      setBusy(true);
-      const updated = await apiFetch<ProfileResponse>("auth/me", {
-        method: "PATCH",
-        body,
-        idempotencyKey: newIdempotencyKey(),
-      });
-      setDisplayName(updated.display_name);
-      setSavedDisplayName(updated.display_name);
-      setPasswordChangeable(updated.password_changeable);
-      setLinkedProviders(updated.linked_providers ?? []);
-      setCurrentPassword("");
-      setNewPassword("");
-      setMessage(t.account.saved);
-      setError(null);
-      await refreshAuth();
-    } catch (err) {
-      setError(formatApiError(err));
-      setMessage(null);
-    } finally {
-      setBusy(false);
-    }
+    await updateProfileMutation.mutateAsync(body).catch(() => undefined);
   }
 
   function roleLabel(code: string): string {

@@ -2,6 +2,9 @@
 
 
 import { Select } from "@/components/Select";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -14,13 +17,18 @@ import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import { FeedWeightPreview } from "@/components/FeedWeightPreview";
 import { allowedConsumeUnitsForBin } from "@/lib/feedStorage";
 import { productMatchesBarnStage, type ProductionStage } from "@/lib/productionStage";
 import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem, SiteNode } from "@/lib/types";
+
+const EMPTY_ITEMS: InventoryItem[] = [];
+const EMPTY_STAGES: ProductionStage[] = [];
+const EMPTY_UNITS: { code: string; name: string; type_id: string; type_code: string }[] = [];
+const EMPTY_VFDS: VfdOption[] = [];
 
 type VfdOption = { id: string; authorization_code: string; version: number };
 
@@ -86,15 +94,51 @@ export default function ConsumePage() {
   const t = useMessages();
   const c = t.common;
   const m = t.consume;
-  const { selectedBinId, settings, sites } = useSelectedBin();
+  const { auth, selectedBinId, settings, sites } = useSelectedBin();
   const fefoEnabled = settings.fefo_consume_enabled !== false;
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [stages, setStages] = useState<ProductionStage[]>([]);
+  const queryKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const consumeRefQuery = useQuery({
+    queryKey: useMemo(() => queryKeys.resource("consume-ref").list(), [queryKeys]),
+    enabled: settings.consume_module_enabled,
+    queryFn: async () => {
+      const [baseItems, stages, vfds, units] = await Promise.all([
+        getInventoryItems(),
+        apiFetch<{ items: ProductionStage[] }>("production-stages")
+          .then((d) => d.items ?? [])
+          .catch(() => [] as ProductionStage[]),
+        apiFetch<{ items?: VfdOption[]; vfds?: VfdOption[] }>("compliance/vfds", {
+          searchParams: { limit: "200" },
+        })
+          .then((d) => d.items ?? d.vfds ?? [])
+          .catch(() => [] as VfdOption[]),
+        apiFetch<{
+          items: { code: string; name: string; type_id: string; type_code: string }[];
+        }>("uom/units")
+          .then((d) => d.items ?? [])
+          .catch(
+            () => [] as { code: string; name: string; type_id: string; type_code: string }[],
+          ),
+      ]);
+      return { items: baseItems, stages, vfds, units };
+    },
+  });
+
+  const [itemOverrides, setItemOverrides] = useState<Record<string, InventoryItem>>({});
+  const baseItems = consumeRefQuery.data?.items ?? EMPTY_ITEMS;
+  const items = useMemo(
+    () =>
+      baseItems.map((row) =>
+        itemOverrides[row.id] ? { ...row, ...itemOverrides[row.id] } : row,
+      ),
+    [baseItems, itemOverrides],
+  );
+  const stages = consumeRefQuery.data?.stages ?? EMPTY_STAGES;
+  const units = consumeRefQuery.data?.units ?? EMPTY_UNITS;
+  const vfds = consumeRefQuery.data?.vfds ?? EMPTY_VFDS;
   const [showAllProducts, setShowAllProducts] = useState(false);
-  const [units, setUnits] = useState<
-    { code: string; name: string; type_id: string; type_code: string }[]
-  >([]);
-  const [vfds, setVfds] = useState<VfdOption[]>([]);
   const [lines, setLines] = useState<ConsumeLine[]>([newLine()]);
   const searchParams = useSearchParams();
   const seededItem = useRef(false);
@@ -120,47 +164,49 @@ export default function ConsumePage() {
   useEffect(() => {
     setShowAllProducts(false);
   }, [selectedBinId]);
-  const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
-  const [error, setError] = useState<{ title: string; guidance: string; vfd?: boolean } | null>(
-    null,
-  );
+  const [actionError, setActionError] = useState<{
+    title: string;
+    guidance: string;
+    vfd?: boolean;
+  } | null>(null);
   const [result, setResult] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const submitLock = useRef(false);
+  const error =
+    actionError ?? (consumeRefQuery.error ? { ...formatApiError(consumeRefQuery.error) } : null);
 
-  useEffect(() => {
-    if (!settings.consume_module_enabled) return;
-    void (async () => {
-      try {
-        setItems(await getInventoryItems());
-        try {
-          const stageData = await apiFetch<{ items: ProductionStage[] }>("production-stages");
-          setStages(stageData.items ?? []);
-        } catch {
-          setStages([]);
-        }
-        try {
-          const vfdData = await apiFetch<{ items?: VfdOption[]; vfds?: VfdOption[] }>(
-            "compliance/vfds",
-            { searchParams: { limit: "200" } },
-          );
-          setVfds(vfdData.items ?? vfdData.vfds ?? []);
-        } catch {
-          setVfds([]);
-        }
-        try {
-          const uomData = await apiFetch<{
-            items: { code: string; name: string; type_id: string; type_code: string }[];
-          }>("uom/units");
-          setUnits(uomData.items ?? []);
-        } catch {
-          setUnits([]);
-        }
-      } catch (err) {
-        setError({ ...formatApiError(err) });
-      }
-    })();
-  }, [settings.consume_module_enabled]);
+  const consumeMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { body: Record<string, unknown>; payloadLineCount: number },
+      { legs: { input_transaction_id: string }[]; line_results?: unknown[] }
+    >(({ body }, idempotencyKey) =>
+      apiFetch<{ legs: { input_transaction_id: string }[]; line_results?: unknown[] }>(
+        "stock/consume",
+        { method: "POST", idempotencyKey, body },
+      ),
+    ),
+    onSuccess: (response, { payloadLineCount }) => {
+      const txnIds = (response.legs ?? [])
+        .map((leg) => leg.input_transaction_id)
+        .filter(Boolean);
+      const summaryMsg = m.consumedBulkSuccess
+        .replace("{lines}", String(response.line_results?.length ?? payloadLineCount))
+        .replace("{count}", String(response.legs?.length ?? 0));
+      setResult(
+        txnIds.length > 0
+          ? `${summaryMsg}\n${m.txnIdsLabel} ${txnIds.map((id) => `${m.txnIdPrefix} ${id}`).join(" · ")}`
+          : summaryMsg,
+      );
+      setLines([newLine()]);
+    },
+    onError: (err) => {
+      const formatted = formatApiError(err);
+      const vfd =
+        err instanceof ApiClientError &&
+        (err.errorCode === "VFD_AUTHORIZATION_REQUIRED" ||
+          err.errorCode === "VFD_NOT_APPLICABLE");
+      setActionError({ ...formatted, vfd });
+    },
+  });
+  const submitting = consumeMutation.isPending;
 
   function itemFor(itemId: string) {
     return items.find((i) => i.id === itemId);
@@ -214,18 +260,14 @@ export default function ConsumePage() {
             if (!patch.item_id) return;
             try {
               const detail = await apiFetch<InventoryItem>(`items/${patch.item_id}`);
-              setItems((curr) =>
-                curr.map((row) =>
-                  row.id === patch.item_id
-                    ? {
-                        ...row,
-                        ...detail,
-                        requires_vfd:
-                          detail.requires_vfd ?? detail.medical?.requires_vfd ?? false,
-                      }
-                    : row,
-                ),
-              );
+              setItemOverrides((curr) => ({
+                ...curr,
+                [patch.item_id as string]: {
+                  ...detail,
+                  requires_vfd:
+                    detail.requires_vfd ?? detail.medical?.requires_vfd ?? false,
+                },
+              }));
             } catch {
               // Server still enforces VFD on consume.
             }
@@ -248,13 +290,13 @@ export default function ConsumePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedBinId, fefoEnabled]);
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitLock.current || submitting) return;
-    setError(null);
+    if (submitting) return;
+    setActionError(null);
     setResult(null);
     if (!selectedBinId) {
-      setError({
+      setActionError({
         title: c.binRequiredTitle,
         guidance: m.binRequiredGuidance,
       });
@@ -263,7 +305,7 @@ export default function ConsumePage() {
 
     const payloadLines = lines.filter((line) => line.item_id && line.quantity);
     if (payloadLines.length === 0) {
-      setError({
+      setActionError({
         title: m.linesRequiredTitle,
         guidance: m.linesRequiredGuidance,
       });
@@ -272,14 +314,14 @@ export default function ConsumePage() {
 
     for (const line of payloadLines) {
       if (!fefoEnabled && !line.lot_id) {
-        setError({
+        setActionError({
           title: m.lotRequiredTitle,
           guidance: m.lotRequiredGuidance,
         });
         return;
       }
       if (needsVfd(line.item_id) && !line.vfd_id) {
-        setError({
+        setActionError({
           title: m.vfdRequiredTitle,
           guidance: m.vfdRequiredGuidance,
           vfd: true,
@@ -306,57 +348,20 @@ export default function ConsumePage() {
 
     const form = new FormData(event.currentTarget);
     const occurredAt = optionalIsoDateTime(form.get("occurred_at"));
-    submitLock.current = true;
-    setSubmitting(true);
-    try {
-      const response = await apiFetch<{
-        legs: { input_transaction_id: string }[];
-        line_results?: unknown[];
-      }>("stock/consume", {
-        method: "POST",
-        idempotencyKey,
-        body: {
-          bin_id: selectedBinId,
-          ...(occurredAt ? { occurred_at: occurredAt } : {}),
-          lines: payloadLines.map((line) => ({
-            item_id: line.item_id,
-            quantity: line.quantity,
-            quantity_uom: line.quantity_uom,
-            vfd_id: line.vfd_id || null,
-            ...(fefoEnabled ? {} : { lot_id: line.lot_id }),
-          })),
-        },
-      });
-      const txnIds = (response.legs ?? [])
-        .map((leg) => leg.input_transaction_id)
-        .filter(Boolean);
-      const summaryMsg = m.consumedBulkSuccess
-        .replace("{lines}", String(response.line_results?.length ?? payloadLines.length))
-        .replace("{count}", String(response.legs?.length ?? 0));
-      setResult(
-        txnIds.length > 0
-          ? `${summaryMsg}\n${m.txnIdsLabel} ${txnIds.map((id) => `${m.txnIdPrefix} ${id}`).join(" · ")}`
-          : summaryMsg,
-      );
-      setLines([newLine()]);
-      setIdempotencyKey(newIdempotencyKey());
-    } catch (err) {
-      const formatted = formatApiError(err);
-      const vfd =
-        err instanceof ApiClientError &&
-        (err.errorCode === "VFD_AUTHORIZATION_REQUIRED" ||
-          err.errorCode === "VFD_NOT_APPLICABLE");
-      setError({ ...formatted, vfd });
-      if (
-        err instanceof ApiClientError &&
-        err.errorCode === "IDEMPOTENCY_KEY_CONFLICT"
-      ) {
-        setIdempotencyKey(newIdempotencyKey());
-      }
-    } finally {
-      submitLock.current = false;
-      setSubmitting(false);
-    }
+    consumeMutation.mutate({
+      payloadLineCount: payloadLines.length,
+      body: {
+        bin_id: selectedBinId,
+        ...(occurredAt ? { occurred_at: occurredAt } : {}),
+        lines: payloadLines.map((line) => ({
+          item_id: line.item_id,
+          quantity: line.quantity,
+          quantity_uom: line.quantity_uom,
+          vfd_id: line.vfd_id || null,
+          ...(fefoEnabled ? {} : { lot_id: line.lot_id }),
+        })),
+      },
+    });
   }
 
   const pageTitle = fefoEnabled ? m.titleFefo : m.titleLot;
