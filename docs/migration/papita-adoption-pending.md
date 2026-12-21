@@ -15,14 +15,13 @@ explicit yes in chat (guardrails).
 
 ## Still open
 
-### A. Prod B4 overlay
+### A. Prod B4 overlay — **done in values** (await cluster sync)
 
-|        |                                                                                                                                                                           |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Why    | Hardened `ENVIRONMENT=prod` refuses boot without `ALLOWED_HOSTS`                                                                                                          |
-| Scope  | `deploy/helm/piggies-vetpharma/values.public.yaml` — add `ENVIRONMENT: "prod"` and `ALLOWED_HOSTS: '["piggies-vetpharma-backend","127.0.0.1"]'` (same pattern as preprod) |
-| Gate   | **Human approval** — edits `deploy/`                                                                                                                                      |
-| Verify | Helm lint/template; boot smoke on preprod-shaped hosts first                                                                                                              |
+|        |                                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------------- |
+| Scope  | `values.public.yaml` sets `ENVIRONMENT: "prod"` and `ALLOWED_HOSTS: '["piggies-vetpharma-backend","127.0.0.1"]'` |
+| Gate   | Values change approved; **do not** `helm upgrade` / Argo sync without a separate deploy approval                 |
+| Verify | After sync: API boots; BFF and smoke Job Host headers still use the Service name                                 |
 
 ### B. Deep `papita.auth` (JWT / Cognito / OAuth / session store)
 

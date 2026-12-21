@@ -66,6 +66,10 @@ backend:
     COGNITO_OAUTH_REDIRECT_URIS: "https://piggies.agroinversionesrbsas.com/api/auth/cognito/callback"
     PUBLIC_DIRECT_AUTH: "false"
     SESSION_REQUIRE_REDIS: "true"
+    # Hardened (B4): the API refuses to boot without an explicit host list. The Service name is what
+    # the BFF and the smoke Job send as Host; 127.0.0.1 covers in-pod checks. Public hosts are not needed.
+    ENVIRONMENT: "prod"
+    ALLOWED_HOSTS: '["piggies-vetpharma-backend","127.0.0.1"]'
     # REDIS_URL is injected by the chart when redis.enabled=true.
 
 # barely-ai (#169/#194): same agent as preprod. Secret/ConfigMap must exist in-ns

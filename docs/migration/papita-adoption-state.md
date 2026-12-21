@@ -21,19 +21,19 @@ Pending backlog: [papita-adoption-pending.md](./papita-adoption-pending.md).
 
 ## Step status vs git
 
-| Step                        | Plan title                             | Status                         | Evidence                                                                                  |
-| --------------------------- | -------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------- |
-| 0–5                         | Parity, hygiene, CI, agents, core, web | **Done**                       | #290–#296                                                                                 |
-| 6a                          | Architecture asserts                   | **Done**                       | #308 — `assert_rls_coverage`, layer imports (0 exemptions)                                |
-| 6b                          | Tenant RLS binding                     | **Done**                       | #308 — `bind_tenant` behind `set_tenant_rls_context`                                      |
-| B4 overlays                 | Trusted host                           | **Partial**                    | Preprod done; **prod** `values.public.yaml` still missing `ENVIRONMENT` + `ALLOWED_HOSTS` |
-| Redis rate limits           | Shared limiter                         | **Done**                       | #308 — `SlidingWindowRateLimiter`                                                         |
-| Auth passwords              | Argon2 facade                          | **Done**                       | #308 — `papita.auth.passwords`                                                            |
-| Auth deep                   | JWT / Cognito / OAuth / `vpt_` store   | **Deferred**                   | Keep app adapters; domain `api_access_token` stays papita-free                            |
-| Idempotency / outbox tables | Schema swap                            | **Deferred**                   | App tables kept; schema differs from framework                                            |
-| Jobs                        | `papita.jobs`                          | **Done**                       | #310                                                                                      |
-| Frontend 7a–7b + web-data   | BFF, client, CSP, queries              | **In progress / largely done** | #309 + #311                                                                               |
-| 8                           | Helm / `papita-app-lib`                | **Deferred**                   | G2–G5 / #298                                                                              |
+| Step                        | Plan title                             | Status                         | Evidence                                                                                    |
+| --------------------------- | -------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------- |
+| 0–5                         | Parity, hygiene, CI, agents, core, web | **Done**                       | #290–#296                                                                                   |
+| 6a                          | Architecture asserts                   | **Done**                       | #308 — `assert_rls_coverage`, layer imports (0 exemptions)                                  |
+| 6b                          | Tenant RLS binding                     | **Done**                       | #308 — `bind_tenant` behind `set_tenant_rls_context`                                        |
+| B4 overlays                 | Trusted host                           | **Done in values**             | Preprod + prod set `ENVIRONMENT` + `ALLOWED_HOSTS` (cluster sync is a separate deploy gate) |
+| Redis rate limits           | Shared limiter                         | **Done**                       | #308 — `SlidingWindowRateLimiter`                                                           |
+| Auth passwords              | Argon2 facade                          | **Done**                       | #308 — `papita.auth.passwords`                                                              |
+| Auth deep                   | JWT / Cognito / OAuth / `vpt_` store   | **Deferred**                   | Keep app adapters; domain `api_access_token` stays papita-free                              |
+| Idempotency / outbox tables | Schema swap                            | **Deferred**                   | App tables kept; schema differs from framework                                              |
+| Jobs                        | `papita.jobs`                          | **Done**                       | #310                                                                                        |
+| Frontend 7a–7b + web-data   | BFF, client, CSP, queries              | **In progress / largely done** | #309 + #311                                                                                 |
+| 8                           | Helm / `papita-app-lib`                | **Deferred**                   | G2–G5 / #298                                                                                |
 
 ## Backend — what already uses Papita
 
@@ -57,7 +57,7 @@ Pending backlog: [papita-adoption-pending.md](./papita-adoption-pending.md).
 
 ## Where to continue
 
-1. **Prod B4** — after explicit approval, add `ENVIRONMENT` + `ALLOWED_HOSTS` to `deploy/helm/piggies-vetpharma/values.public.yaml` (same Service DNS + `127.0.0.1` pattern as preprod).
-2. **Auth deep** — only behind `papita-unified-auth` / dedicated issue; existing auth tests are the gate.
-3. **Table swaps** — only with a migration plan and human approval.
-4. Close epic #304 → SemVer `2.0.0` via `papita release` (never hand-edit).
+1. **Auth deep** — only behind `papita-unified-auth` / dedicated issue; existing auth tests are the gate.
+2. **Table swaps** — only with a migration plan and human approval.
+3. Close epic #304 → SemVer `2.0.0` via `papita release` (never hand-edit).
+4. Prod B4 values are set; apply only with a separate deploy / Argo sync approval.
