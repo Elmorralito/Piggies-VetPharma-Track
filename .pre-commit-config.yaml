@@ -26,7 +26,7 @@ repos:
         types_or: [yaml, markdown, json, toml]
         # Pin prettier 3.x: mirrors-prettier v4 alpha installs inconsistently (system shim vs
         # CI nodeenv), which reformats wide research-doc tables only in Actions.
-        additional_dependencies: [prettier@3.5.3]
+        additional_dependencies: [prettier@3.10.3]
         # nodeenv "default" currently resolves to Node 27 alphas and crashes parse_version.
         language_version: "22.14.0"
         # Chart README.md is owned by helm-docs (prettier would re-align its tables every run).
@@ -48,7 +48,7 @@ repos:
 
   # Ruff replaces black / isort / flake8 from the save-ma-money stack.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       # Files written by `papita agents sync` are skipped (checked by `papita agents verify`):
       # ruff targets py314 and would rewrite the guard hook into syntax the hook runner rejects.
@@ -138,7 +138,7 @@ repos:
   # ---------- Helm: docs standardization ----------
   # README.md is generated from README.md.gotmpl + values.yaml `# --` comments.
   - repo: https://github.com/norwoodj/helm-docs
-    rev: v1.15.1
+    rev: v1.16.1
     hooks:
       - id: helm-docs-built
         args:
