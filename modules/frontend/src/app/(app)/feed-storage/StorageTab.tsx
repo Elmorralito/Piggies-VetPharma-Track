@@ -2,12 +2,14 @@
 
 
 import { Select } from "@/components/Select";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { FeedWeightPreview } from "@/components/FeedWeightPreview";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import {
   allowedInboundUnitsForBin,
   findBinInTree,
@@ -71,7 +73,39 @@ export function StorageTab({
   const [lotsLoading, setLotsLoading] = useState(false);
   const [qty, setQty] = useState("");
   const [uom, setUom] = useState("sack");
-  const [busy, setBusy] = useState(false);
+
+  const transferMutation = useMutation({
+    mutationFn: idempotentMutation<
+      Record<string, unknown>,
+      { destination_lot_id?: string | null }
+    >(async (body, idempotencyKey) => {
+      const init = await apiFetch<{ transfer_id: string }>("transfers", {
+        method: "POST",
+        idempotencyKey: `${idempotencyKey}:init`,
+        body,
+      });
+      return apiFetch<{ destination_lot_id?: string | null }>(
+        `transfers/${init.transfer_id}/complete`,
+        {
+          method: "POST",
+          idempotencyKey: `${idempotencyKey}:complete`,
+          body: {},
+        },
+      );
+    }),
+    onSuccess: (completed) => {
+      setQty("");
+      onSuccess(
+        fs.transferDone.replace(
+          "{childLot}",
+          completed.destination_lot_id ? completed.destination_lot_id.slice(0, 8) : "—",
+        ),
+      );
+      void onReload();
+    },
+    onError: (err) => onError(formatApiError(err)),
+  });
+  const busy = transferMutation.isPending;
 
   useEffect(() => {
     if (sackBins.length > 0 && !sackBins.some((b) => b.bin_id === sourceBinId)) {
@@ -142,44 +176,17 @@ export function StorageTab({
     }
   }, [allowedTransferUnits, uom]);
 
-  async function onSubmitTransfer(event: FormEvent<HTMLFormElement>) {
+  function onSubmitTransfer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!sourceBinId || !destBinId || !itemId || !lotId || !qty || !uom) return;
-    setBusy(true);
-    try {
-      const init = await apiFetch<{ transfer_id: string }>("transfers", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          item_id: itemId,
-          lot_id: lotId,
-          source_bin_id: sourceBinId,
-          destination_bin_id: destBinId,
-          quantity: qty,
-          quantity_uom: uom,
-        },
-      });
-      const completed = await apiFetch<{ destination_lot_id?: string | null }>(
-        `transfers/${init.transfer_id}/complete`,
-        {
-          method: "POST",
-          idempotencyKey: newIdempotencyKey(),
-          body: {},
-        },
-      );
-      setQty("");
-      onSuccess(
-        fs.transferDone.replace(
-          "{childLot}",
-          completed.destination_lot_id ? completed.destination_lot_id.slice(0, 8) : "—",
-        ),
-      );
-      await onReload();
-    } catch (err) {
-      onError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
+    transferMutation.mutate({
+      item_id: itemId,
+      lot_id: lotId,
+      source_bin_id: sourceBinId,
+      destination_bin_id: destBinId,
+      quantity: qty,
+      quantity_uom: uom,
+    });
   }
 
   function renderBinItems(bin: FeedBinStorage) {

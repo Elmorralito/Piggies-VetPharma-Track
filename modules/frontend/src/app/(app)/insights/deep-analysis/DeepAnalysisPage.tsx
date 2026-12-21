@@ -1,5 +1,8 @@
 "use client";
 
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -7,7 +10,7 @@ import { ErrorPanel } from "@/components/ErrorPanel";
 import { useSelectedBin } from "@/components/AppProviders";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission } from "@/lib/acl";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { dashboardTabEnabled } from "@/lib/dashboardTabs";
 import { mergeDeepAnalysisHorizonIntoSearchParams } from "@/lib/insightsFilters";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
@@ -51,11 +54,26 @@ export function DeepAnalysisPage() {
   const tabOn = dashboardTabEnabled("/insights/deep-analysis", settings);
   const allowed = canAnalyse && canSeeCost && tabOn;
 
-  const [stages, setStages] = useState<ProductionStage[]>([]);
+  const queryKeys = useMemo(
+    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    [auth.tenant_id, auth.user_id],
+  );
+  const stagesQuery = useQuery({
+    queryKey: useMemo(() => queryKeys.resource("production-stages").list(), [queryKeys]),
+    enabled: allowed,
+    queryFn: async () => {
+      try {
+        const body = await apiFetch<{ items: ProductionStage[] }>("production-stages");
+        return body.items ?? [];
+      } catch {
+        return [] as ProductionStage[];
+      }
+    },
+  });
+  const stages = stagesQuery.data ?? [];
   const [result, setResult] = useState<DeepFinancialAnalysisPayload | null>(
     null,
   );
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
     null,
   );
@@ -64,20 +82,47 @@ export function DeepAnalysisPage() {
   const suppressResetRef = useRef(false);
   const query = searchParams.toString();
 
-  useEffect(() => {
-    if (!allowed) return;
-    let live = true;
-    void apiFetch<{ items: ProductionStage[] }>("production-stages")
-      .then((body) => {
-        if (live) setStages(body.items ?? []);
-      })
-      .catch(() => {
-        if (live) setStages([]);
+  const analysisMutation = useMutation({
+    mutationFn: idempotentMutation<
+      { config: DeepAnalysisConfig; seq: number },
+      DeepFinancialAnalysisPayload
+    >(({ config }, idempotencyKey) =>
+      apiFetch<DeepFinancialAnalysisPayload>("insights/ai-analysis", {
+        method: "POST",
+        idempotencyKey,
+        body: deepAnalysisBody(config),
+        signal: AbortSignal.timeout(55_000),
+      }),
+    ),
+    onSuccess: (res, { config, seq }) => {
+      if (reqSeq.current !== seq) return;
+      setResult(res);
+      setSnapshotSaved(true);
+      const next = mergeDeepAnalysisHorizonIntoSearchParams(
+        new URLSearchParams(searchParams.toString()),
+        config,
+      );
+      const nextQuery = next.toString();
+      if (nextQuery !== searchParams.toString()) {
+        suppressResetRef.current = true;
+        router.replace(
+          nextQuery
+            ? `/insights/deep-analysis?${nextQuery}`
+            : "/insights/deep-analysis",
+        );
+      }
+    },
+    onError: (err, { seq }) => {
+      if (reqSeq.current !== seq) return;
+      const formatted = formatApiError(err);
+      setError({
+        title: formatted.title || copy.deepAnalysis,
+        guidance: formatted.guidance || copy.aiUnavailableError,
       });
-    return () => {
-      live = false;
-    };
-  }, [allowed]);
+      setSnapshotSaved(false);
+    },
+  });
+  const loading = analysisMutation.isPending;
 
   useEffect(() => {
     if (suppressResetRef.current) {
@@ -128,46 +173,9 @@ export function DeepAnalysisPage() {
         initial={initial}
         onRun={(config) => {
           const seq = ++reqSeq.current;
-          setLoading(true);
           setError(null);
           setSnapshotSaved(false);
-          void apiFetch<DeepFinancialAnalysisPayload>("insights/ai-analysis", {
-            method: "POST",
-            idempotencyKey: newIdempotencyKey(),
-            body: deepAnalysisBody(config),
-            signal: AbortSignal.timeout(55_000),
-          })
-            .then((res) => {
-              if (reqSeq.current !== seq) return;
-              setResult(res);
-              setSnapshotSaved(true);
-              const next = mergeDeepAnalysisHorizonIntoSearchParams(
-                new URLSearchParams(searchParams.toString()),
-                config,
-              );
-              const nextQuery = next.toString();
-              if (nextQuery !== searchParams.toString()) {
-                suppressResetRef.current = true;
-                router.replace(
-                  nextQuery
-                    ? `/insights/deep-analysis?${nextQuery}`
-                    : "/insights/deep-analysis",
-                );
-              }
-            })
-            .catch((err) => {
-              if (reqSeq.current === seq) {
-                const formatted = formatApiError(err);
-                setError({
-                  title: formatted.title || copy.deepAnalysis,
-                  guidance: formatted.guidance || copy.aiUnavailableError,
-                });
-                setSnapshotSaved(false);
-              }
-            })
-            .finally(() => {
-              if (reqSeq.current === seq) setLoading(false);
-            });
+          analysisMutation.mutate({ config, seq });
         }}
       />
 

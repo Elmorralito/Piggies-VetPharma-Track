@@ -2,6 +2,8 @@
 
 
 import { Select } from "@/components/Select";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 
@@ -9,7 +11,7 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import { useMessages } from "@/i18n/LocaleProvider";
 
@@ -57,7 +59,27 @@ export default function TransferCorrectionPanel() {
   const [initiatedAt, setInitiatedAt] = useState("");
   const [completedAt, setCompletedAt] = useState("");
   const [quantity, setQuantity] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+
+  const correctionMutation = useMutation({
+    mutationFn: idempotentMutation<
+      Record<string, string | null>,
+      { correction_id: string; fields_changed: string[] }
+    >((body, idempotencyKey) =>
+      apiFetch<{ correction_id: string; fields_changed: string[] }>(
+        "ledger/transfer-corrections",
+        { method: "POST", idempotencyKey, body },
+      ),
+    ),
+    onSuccess: (response) => {
+      setError(null);
+      setResult(response);
+      setSelected(null);
+      setQuery("");
+      setReason("");
+    },
+    onError: (err) => setError(formatApiError(err)),
+  });
+  const submitting = correctionMutation.isPending;
 
   const canSubmit = Boolean(selected?.can_edit_header || selected?.can_edit_completed_times);
 
@@ -161,21 +183,7 @@ export default function TransferCorrectionPanel() {
       setError({ title: lg.poNoChangesTitle, guidance: lg.transferNoChangesGuidance });
       return;
     }
-    setSubmitting(true);
-    try {
-      const response = await apiFetch<{ correction_id: string; fields_changed: string[] }>(
-        "ledger/transfer-corrections",
-        { method: "POST", idempotencyKey: newIdempotencyKey(), body },
-      );
-      setResult(response);
-      setSelected(null);
-      setQuery("");
-      setReason("");
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setSubmitting(false);
-    }
+    correctionMutation.mutate(body);
   }
 
   return (
