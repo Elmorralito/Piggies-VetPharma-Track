@@ -11,13 +11,17 @@ This document replaces **Step 8 (deploy and release)** of
 delivery target removes all four blockers instead of waiting for them, and it resolves decision
 D8. Decision D10 (real infrastructure identifiers in `deploy/`) is carried out in the new files.
 
+**Out of scope (2026-12-21):** Piggies preprod. Ignore the existing K8s preprod environment. Do
+not create `CT-PREPROD`, do not migrate preprod, and do not add preprod Compose overlays or
+preprod deploy tooling. Existing K8s preprod stays untouched until P5 retires the cluster.
+The target is prod only.
+
 Placeholders, matching the framework plan:
 
 - `CT-PG` (shared Postgres 18), `CT-HATCHET` (shared Hatchet Lite), `CT-RUNNER` (self-hosted CI
   runner), `CT-MON` (monitoring), `edge-a`/`edge-b` (the Caddy edge pair, `edge-gw`) are lab guests.
-- `PIGGIES_PROD` and `PIGGIES_PREPROD` are the prod guest and `CT-PREPROD` the preprod guest, and
-  also the Hatchet tenant names.
-- `<owner>`, `<LAB_DOMAIN>`, `<tailnet>`, `<preprod-host>` and `<object-bucket>` stand for real
+- `PIGGIES_PROD` is the prod guest and the prod Hatchet tenant name.
+- `<owner>`, `<LAB_DOMAIN>`, `<tailnet>` and `<object-bucket>` stand for real
   values that stay out of the repo.
 
 ## 1. Current state (read from `main`, 2026-12-16)
@@ -54,7 +58,7 @@ Notes:
 | migrate Job (hook or sync-wave)                                  | `migrate` service under `profiles: ["migrate"]`, run by the guest reconcile with `docker compose run --rm migrate` before `up --wait` |
 | smoke Job (PostSync)                                             | `reusable-http-smoke` after compose-sync                                                                                              |
 | Redis Deployment                                                 | `redis:7-alpine`, internal network only, ephemeral                                                                                    |
-| Postgres StatefulSet (preprod)                                   | `postgres:18-alpine` service in `CT-PREPROD` with a named local volume (fixes the `emptyDir` data loss)                               |
+| Postgres StatefulSet (preprod)                                   | Out of scope. Preprod is not migrated.                                                                                                |
 | ExternalSecrets `v1beta1`                                        | `papita-ssm-sync` writes per-service files under `/run/papita-secrets/` from the same SSM paths                                       |
 | NetworkPolicies                                                  | Compose internal networks plus `pve-firewall` security groups on the guest                                                            |
 | Frontend PDB and 2 replicas                                      | One guest (C2, decided: one guest at P4; the contract's optional `guests[]` leaves room for two active/active guests)                 |
@@ -80,14 +84,9 @@ Notes:
   `values.public.yaml` limits when the overlays are written; Compose drops the second backend and
   frontend replica, since C2 settled on one guest.
 
-### 2.3 Preprod guest (`CT-PREPROD`, `local-lvm`, 2 vCPU, 3 GiB plus about 1 GiB for Hatchet)
+### 2.3 Preprod guest
 
-- The same app services at one replica, plus the in-guest Postgres 18.
-- Hatchet per decision C17 (option A): a guest-local Hatchet Lite with its own Postgres container,
-  so crons stop while the guest is off. The `PIGGIES_PREPROD` tenant on `CT-HATCHET` is retired after
-  one rehearsal of the shared TLS path in P3.
-- Power class `on-demand` (`onboot=0`). Deploying to a stopped guest fails fast (scenario S12);
-  starting it stays a human action.
+Out of scope. Do not provision `CT-PREPROD` and do not stand up a guest-local preprod Hatchet.
 
 ### 2.4 Ingress and trusted hosts
 
@@ -95,11 +94,8 @@ Notes:
   `X-Origin-Verify`, applies the rate limit and proxies to `frontend:3000`. The BFF keeps owning
   `/login`, the `vp_session` cookie (`httpOnly`, `SameSite=Strict`) and the Cognito callbacks; the
   public hostname does not change, so the Cognito and OAuth callback URLs stay as they are.
-- Preprod (`exposure: tailnet`): `edge-gw` serves `https://<preprod-host>.<tailnet>` (a Tailscale
-  certificate, needed for the Google and GitHub OAuth public-TLD rule) and
-  `https://<preprod-host>.<LAB_DOMAIN>` on the LAN, restricted to LAN and tailnet ranges.
-- B4 trusted hosts: the BFF calls `API_ORIGIN=http://api:8000`, so the overlays set
-  `ENVIRONMENT=preprod|prod` and `ALLOWED_HOSTS='["api","api:8000","127.0.0.1"]'`.
+- B4 trusted hosts: the BFF calls `API_ORIGIN=http://api:8000`, so the prod overlay sets
+  `ENVIRONMENT=prod` and `ALLOWED_HOSTS='["api","api:8000","127.0.0.1"]'`.
 
 ### 2.5 Per-service secrets (keeps today's least privilege)
 
@@ -118,8 +114,7 @@ Notes:
 
 - Ingress: TCP `3000` from the `edge-gw` addresses only; TCP `22` from `CT-RUNNER` (ForceCommand
   reconcile key); metrics from `CT-MON`.
-- Egress: TCP `5432` to `CT-PG` (prod only), TCP `443` to `CT-HATCHET` (prod; preprod only for the
-  one P3 rehearsal of the shared TLS path), TCP `8009` and
+- Egress: TCP `5432` to `CT-PG`, TCP `443` to `CT-HATCHET`, TCP `8009` and
   `8080` to `barely-ai-agent`, TCP `443` to the internet (Cognito, OAuth, S3); other private and
   tailnet ranges blocked.
 
@@ -135,38 +130,32 @@ edit needs an explicit human approval.
 1. **P-1** cluster and NAS stabilization passes its gate (framework plan section 13).
 2. **P0** framework release with `.papita/compose.yaml`, `papita compose check|render`, the
    reconcile script and the reusable compose workflows. Record its release SHA for the pins.
-3. **P1** hub work: `CT-PREPROD` and `PIGGIES_PROD` guests provisioned, the `edge-gw` pair in front
+3. **P1** hub work: `PIGGIES_PROD` guest provisioned, the `edge-gw` pair in front
    of the K8s ingress, Hatchet moved to `CT-HATCHET` with TLS and re-issued tokens, SSM paths and
-   `papita-ssm-sync` installed.
-4. Decisions (made 2026-12-16): C2, one prod guest; C5, the prod guest is a QEMU VM and
-   `CT-PREPROD` an LXC; C6, the AWS relay gets two upstreams (hub plan).
+   `papita-ssm-sync` installed. Do not provision `CT-PREPROD`.
+4. Decisions (made 2026-12-16): C2, one prod guest; C5, the prod guest is a QEMU VM; C6, the AWS
+   relay gets two upstreams (hub plan).
 
 ### 3.2 PR breakdown in this repo
 
 Each PR gets a `PVT` issue (`{type}/PVT-NNN: [infra] …`) and its own approval.
 
-| #   | PR                   | Contents                                                                                                                                                                                                                                                                | Checks                                                  |
-| --- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| 1   | Plan (this document) | `docs/migration/compose-pve-migration.md`                                                                                                                                                                                                                               | docs only                                               |
-| 2   | Compose contract     | `.papita/compose.yaml`, `deploy/compose/compose.deploy.yaml`, `compose.{preprod,prod}.yaml`, `images.{preprod,prod}.yaml`; `reusable-compose-check` in `ci.yml` alongside `papita-helm.yml`; placeholder-only hosts (D10)                                               | `papita compose check` per env, `papita doctor secrets` |
-| 3   | Preprod tooling      | Rewrite `deploy/scripts/deploy-preprod.sh` and `.cursor/skills/preprod-deploy` around `papita compose render` plus the SSH reconcile; `sync-barely-ai-preprod.sh` writes SSM instead of ConfigMaps                                                                      | shellcheck, bash-security, one preprod deploy           |
-| 4   | Delivery workflow    | `.github/workflows/deploy.yml` (resolve, `reusable-gitops-promote`, `reusable-compose-sync`, `reusable-http-smoke`); `docker-release.yml` hand-off; `argo-prod-deploy.yml` kept until P5                                                                                | actionlint, a preprod run                               |
-| 5   | Prod overlay final   | `ENVIRONMENT`, `ALLOWED_HOSTS`, a single-guest `guests[]` entry (C2), live digests in `images.prod.yaml`                                                                                                                                                                | `papita compose check --env prod`                       |
-| 6   | Retire Helm (P5)     | Remove `deploy/helm/`, `argo-prod-deploy.yml`, `papita-helm.yml`, `deploy/preprod/tailscale-https-gw.yaml`, `deploy/edge/public-rate-limit.yaml`, `.papita/helm.yaml`; `papita versions set` (D2); add `compose` to `.papita/project.toml` and run `papita agents sync` | full CI, `papita doctor project`                        |
+| #   | PR                   | Contents                                                                                                                                                                                                                                                                | Checks                                                     |
+| --- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 1   | Plan (this document) | `docs/migration/compose-pve-migration.md`                                                                                                                                                                                                                               | docs only                                                  |
+| 2   | Compose contract     | `.papita/compose.yaml`, `deploy/compose/compose.deploy.yaml`, `compose.prod.yaml`, `images.prod.yaml`; `reusable-compose-check` in `ci.yml` alongside `papita-helm.yml`; placeholder-only hosts (D10)                                                                   | `papita compose check --env prod`, `papita doctor secrets` |
+| 3   | Preprod tooling      | Skipped. Preprod is out of scope.                                                                                                                                                                                                                                       | —                                                          |
+| 4   | Delivery workflow    | `.github/workflows/deploy.yml` (resolve, `reusable-gitops-promote`, `reusable-compose-sync`, `reusable-http-smoke`); `docker-release.yml` hand-off; `argo-prod-deploy.yml` kept until P5                                                                                | actionlint                                                 |
+| 5   | Prod overlay final   | `ENVIRONMENT`, `ALLOWED_HOSTS`, a single-guest `guests[]` entry (C2), live digests in `images.prod.yaml`                                                                                                                                                                | `papita compose check --env prod`                          |
+| 6   | Retire Helm (P5)     | Remove `deploy/helm/`, `argo-prod-deploy.yml`, `papita-helm.yml`, `deploy/preprod/tailscale-https-gw.yaml`, `deploy/edge/public-rate-limit.yaml`, `.papita/helm.yaml`; `papita versions set` (D2); add `compose` to `.papita/project.toml` and run `papita agents sync` | full CI, `papita doctor project`                           |
 
 ### 3.3 P3 — preprod cutover
 
-1. Merge PRs 2 to 4 (after the framework release).
-2. Restore a prod dump into the guest's Postgres with the mirror procedure in
-   [`preprod-environment.md`](../preprod-environment.md) (`piggies_app` grants re-applied after
-   restore and after migrate).
-3. Deploy to `CT-PREPROD` through `deploy.yml` (or `deploy-preprod.sh --from-local` as break-glass).
-4. Run the preprod checklist (section 4), deploy scenarios S1 to S5 and a planned failover drill (S6).
-5. Scale the K8s preprod namespace to 0; keep its manifests until P5.
+Skipped. Leave the existing K8s preprod namespace as-is until P5.
 
 ### 3.4 P4 — prod cutover (one window)
 
-1. **Before:** C2, C5 and C6 applied; PR 5 merged; the window announced (sessions live in Redis and
+1. **Before:** C2, C5 and C6 applied; PRs 2, 4 and 5 merged; the window announced (sessions live in Redis and
    Redis moves, so every user signs in once more); a fresh `CT-PG` backup with the WAL archive
    verified; Argo auto-sync disabled on the prod app; the live image digests recorded; releases paused.
 2. **Deploy** Compose prod with the live digests. Migrate is a no-op at the same version. Smoke
@@ -190,13 +179,8 @@ K8s stack in its own approved PRs.
 
 ## 4. Verification
 
-- **CI:** `papita compose check` for each env, `papita doctor secrets`, the existing backend,
+- **CI:** `papita compose check --env prod`, `papita doctor secrets`, the existing backend,
   frontend and architecture tests.
-- **Preprod checklist:**
-  - every login provider (password, Cognito, Google, GitHub, API token);
-  - a 10 MiB receipt PDF upload, a PO attachment, insights and downloads;
-  - Hatchet heavy and realtime jobs, and barely-ai parity (`barely_ai_parity_check.py`);
-  - `alembic current` equals head after the dump restore.
 - **Prod:** smoke through CloudFront, one hour of watching, then the first real release through the
   new pipeline.
 
@@ -221,9 +205,6 @@ K8s stack in its own approved PRs.
   LAN and the tailnet only (host config in papita-proxmox-lab,
   `deploy/setup/misc/barely-ai/README.md`). Guests on the LAN bridge reach it; a guest on an
   isolated VLAN would need a rule on that host.
-- **Q4 (resolved).** The guest-local preprod Hatchet does not need the framework's Hatchet adapter:
-  Piggies builds `Hatchet()` from `HATCHET_CLIENT_*` in
-  `infrastructure/orchestrator/{insights_jobs,receipt_extract,realtime}.py`, so the deferred
-  plaintext rule (framework plan section 17.6) does not block P3.
+- **Q4 (closed).** Preprod is out of scope. Prod uses the shared `CT-HATCHET` path.
 - **Q5 (resolved).** Step 8 and D8 in `papita-framework-adoption.md` point at this document through
   the adoption handoff ([#297](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/297)).
