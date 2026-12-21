@@ -8,13 +8,16 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
-from uuid import UUID, uuid4
-
-from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import Session
+from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
+from piggies_vetpharma_track.application.ports.receipt_ai_assist_feedback import (
+    ReceiptAiAssistFeedbackRecord,
+    ReceiptAiAssistFeedbackRepository,
+    UpdateDetachedReceiptAiAssistFeedback,
+    UpsertReceiptAiAssistFeedback,
+)
 from piggies_vetpharma_track.application.ports.receipt_intelligence import ReceiptImportRepository
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteActionCommand,
@@ -23,8 +26,6 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin
 from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_WRITE
-from piggies_vetpharma_track.domain.platform.cursor import CursorDecodeError, decode_cursor, encode_cursor
-from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
     ReceiptAiAssistFeedbackNotFoundError,
     ReceiptImportStateConflictError,
@@ -32,9 +33,6 @@ from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
 from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
     STATE_NEEDS_REVIEW,
     STATE_PENDING_APPROVAL,
-)
-from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import (
-    ReceiptAiAssistFeedback,
 )
 
 Vote = Literal["up", "down"]
@@ -45,6 +43,9 @@ FeedbackReason = Literal[
     "other",
     "catalog_linked",
 ]
+
+# Presentation/API keep importing this name.
+ReceiptAiAssistFeedbackItem = ReceiptAiAssistFeedbackRecord
 
 _VALID_VOTES = frozenset({"up", "down"})
 _VALID_REASONS = frozenset({"should_be_noise", "should_be_merchandise", "wrong_catalog", "other", "catalog_linked"})
@@ -66,27 +67,6 @@ _CSV_HEADERS = (
     "created_at",
     "updated_at",
 )
-
-
-@dataclass(frozen=True, slots=True)
-class ReceiptAiAssistFeedbackItem:  # pylint: disable=too-many-instance-attributes
-    """One stored vote for review."""
-
-    id: UUID
-    receipt_import_id: UUID | None
-    source_receipt_import_id: UUID | None
-    line_index: int
-    page_number: int
-    raw_text: str
-    kind_shown: str
-    vote: str
-    reason: str | None
-    assist_source: str
-    parser_miss: bool
-    created_by_user_id: UUID
-    created_at: datetime
-    updated_at: datetime
-    chosen_catalog_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,11 +127,11 @@ class SubmitReceiptAiAssistFeedbackHandler:
     def __init__(
         self,
         *,
-        session: Session,
+        feedback: ReceiptAiAssistFeedbackRepository,
         imports: ReceiptImportRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
     ) -> None:
-        self._session = session
+        self._feedback = feedback
         self._imports = imports
         self._authorizer = authorizer
 
@@ -183,49 +163,22 @@ class SubmitReceiptAiAssistFeedbackHandler:
         if not raw:
             raise ValueError("raw_text is required")
 
-        existing = self._session.scalar(
-            select(ReceiptAiAssistFeedback).where(
-                ReceiptAiAssistFeedback.tenant_id == context.tenant_id,
-                ReceiptAiAssistFeedback.receipt_import_id == command.receipt_import_id,
-                ReceiptAiAssistFeedback.line_index == command.line_index,
-                ReceiptAiAssistFeedback.created_by_user_id == context.user_id,
-            )
-        )
-        now = datetime.now(tz=UTC)
-        if existing is None:
-            row = ReceiptAiAssistFeedback(
-                tenant_id=context.tenant_id,
-                id=uuid4(),
+        return self._feedback.upsert_for_line(
+            tenant_id=context.tenant_id,
+            payload=UpsertReceiptAiAssistFeedback(
                 receipt_import_id=command.receipt_import_id,
-                source_receipt_import_id=command.receipt_import_id,
                 line_index=command.line_index,
                 page_number=command.page_number,
-                raw_text=raw[:2000],
-                kind_shown=command.kind_shown[:64],
+                raw_text=raw,
+                kind_shown=command.kind_shown,
                 vote=command.vote,
                 reason=reason,
-                chosen_catalog_name=chosen_name[:256] if chosen_name else None,
-                assist_source=command.assist_source[:64],
+                assist_source=command.assist_source,
                 parser_miss=command.parser_miss,
+                chosen_catalog_name=chosen_name,
                 created_by_user_id=context.user_id,
-                updated_at=now,
-            )
-            self._session.add(row)
-        else:
-            if existing.source_receipt_import_id is None:
-                existing.source_receipt_import_id = command.receipt_import_id
-            existing.page_number = command.page_number
-            existing.raw_text = raw[:2000]
-            existing.kind_shown = command.kind_shown[:64]
-            existing.vote = command.vote
-            existing.reason = reason
-            existing.chosen_catalog_name = chosen_name[:256] if chosen_name else None
-            existing.assist_source = command.assist_source[:64]
-            existing.parser_miss = command.parser_miss
-            existing.updated_at = now
-            row = existing
-        self._session.flush()
-        return _to_item(row)
+            ),
+        )
 
 
 class UpdateDetachedReceiptAiAssistFeedbackHandler:
@@ -234,10 +187,10 @@ class UpdateDetachedReceiptAiAssistFeedbackHandler:
     def __init__(
         self,
         *,
-        session: Session,
+        feedback: ReceiptAiAssistFeedbackRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
     ) -> None:
-        self._session = session
+        self._feedback = feedback
         self._authorizer = authorizer
 
     def handle(
@@ -249,25 +202,19 @@ class UpdateDetachedReceiptAiAssistFeedbackHandler:
         self._authorizer.assert_any_site_ledger_write(context, RECEIPTS_WRITE)
         reason, chosen_name = _normalize_vote_fields(vote=command.vote, reason=command.reason)
 
-        row = self._session.scalar(
-            select(ReceiptAiAssistFeedback).where(
-                ReceiptAiAssistFeedback.tenant_id == context.tenant_id,
-                ReceiptAiAssistFeedback.id == command.feedback_id,
-                ReceiptAiAssistFeedback.receipt_import_id.is_(None),
-            )
+        row = self._feedback.update_detached(
+            tenant_id=context.tenant_id,
+            payload=UpdateDetachedReceiptAiAssistFeedback(
+                feedback_id=command.feedback_id,
+                vote=command.vote,
+                reason=reason,
+                parser_miss=command.parser_miss,
+                chosen_catalog_name=chosen_name,
+            ),
         )
         if row is None:
             raise ReceiptAiAssistFeedbackNotFoundError()
-
-        now = datetime.now(tz=UTC)
-        row.vote = command.vote
-        row.reason = reason
-        row.chosen_catalog_name = chosen_name[:256] if chosen_name else None
-        if command.parser_miss is not None:
-            row.parser_miss = command.parser_miss
-        row.updated_at = now
-        self._session.flush()
-        return _to_item(row)
+        return row
 
 
 def _csv_line(values: list[str]) -> str:
@@ -276,49 +223,7 @@ def _csv_line(values: list[str]) -> str:
     return buffer.getvalue()
 
 
-def _detached_feedback_page(
-    session: Session,
-    *,
-    tenant_id: UUID,
-    page: PageRequest,
-    page_cap: int = 100,
-) -> PageResult[ReceiptAiAssistFeedback]:
-    limit = min(page.clamped_limit(), page_cap)
-    statement = select(ReceiptAiAssistFeedback).where(
-        ReceiptAiAssistFeedback.tenant_id == tenant_id,
-        ReceiptAiAssistFeedback.receipt_import_id.is_(None),
-    )
-    if page.cursor is not None:
-        try:
-            parts = decode_cursor(page.cursor)
-            cursor_at = datetime.fromisoformat(parts["updated_at"])
-            cursor_id = UUID(parts["id"])
-        except (CursorDecodeError, KeyError, ValueError) as exc:
-            raise InvalidCursorError("invalid detached feedback cursor") from exc
-        statement = statement.where(
-            or_(
-                ReceiptAiAssistFeedback.updated_at < cursor_at,
-                and_(
-                    ReceiptAiAssistFeedback.updated_at == cursor_at,
-                    ReceiptAiAssistFeedback.id < cursor_id,
-                ),
-            )
-        )
-    statement = statement.order_by(
-        ReceiptAiAssistFeedback.updated_at.desc(),
-        ReceiptAiAssistFeedback.id.desc(),
-    ).limit(limit + 1)
-    rows = list(session.scalars(statement).all())
-    has_more = len(rows) > limit
-    page_rows = rows[:limit]
-    next_cursor = None
-    if has_more and page_rows:
-        last = page_rows[-1]
-        next_cursor = encode_cursor({"updated_at": last.updated_at.isoformat(), "id": str(last.id)})
-    return PageResult(items=tuple(page_rows), next_cursor=next_cursor)
-
-
-def _feedback_row_csv(row: ReceiptAiAssistFeedback) -> list[str]:
+def _feedback_row_csv(row: ReceiptAiAssistFeedbackRecord) -> list[str]:
     source = row.source_receipt_import_id
     return [
         str(row.id),
@@ -338,7 +243,8 @@ def _feedback_row_csv(row: ReceiptAiAssistFeedback) -> list[str]:
     ]
 
 
-def _rows_to_csv(rows: tuple[ReceiptAiAssistFeedback, ...]) -> str:
+def _rows_to_csv(rows: tuple[ReceiptAiAssistFeedbackRecord, ...]) -> str:
+    """Build a BOM + header + body CSV string (unit tests / one-shot exports)."""
     buffer = io.StringIO()
     buffer.write("\ufeff")
     buffer.write(_csv_line(list(_CSV_HEADERS)))
@@ -353,19 +259,15 @@ class ListDetachedReceiptAiAssistFeedbackHandler:
     def __init__(
         self,
         *,
-        session: Session,
+        feedback: ReceiptAiAssistFeedbackRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
     ) -> None:
-        self._session = session
+        self._feedback = feedback
         self._authorizer = authorizer
 
     def handle(self, *, context: AuthContext, page: PageRequest) -> PageResult[ReceiptAiAssistFeedbackItem]:
         self._authorizer.assert_any_site_ledger_write(context, RECEIPTS_WRITE)
-        result = _detached_feedback_page(self._session, tenant_id=context.tenant_id, page=page)
-        return PageResult(
-            items=tuple(_to_item(row) for row in result.items),
-            next_cursor=result.next_cursor,
-        )
+        return self._feedback.list_detached(tenant_id=context.tenant_id, page=page)
 
 
 class ExportDetachedReceiptAiAssistFeedbackHandler:
@@ -374,10 +276,10 @@ class ExportDetachedReceiptAiAssistFeedbackHandler:
     def __init__(
         self,
         *,
-        session: Session,
+        feedback: ReceiptAiAssistFeedbackRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
     ) -> None:
-        self._session = session
+        self._feedback = feedback
         self._authorizer = authorizer
 
     def export_filename(self, *, context: AuthContext) -> str:
@@ -396,8 +298,7 @@ class ExportDetachedReceiptAiAssistFeedbackHandler:
         while emitted < _DETACHED_EXPORT_LIMIT:
             remaining = _DETACHED_EXPORT_LIMIT - emitted
             limit = min(_DETACHED_EXPORT_CHUNK, remaining)
-            page = _detached_feedback_page(
-                self._session,
+            page = self._feedback.list_detached(
                 tenant_id=context.tenant_id,
                 page=PageRequest(limit=limit, cursor=cursor),
                 page_cap=_DETACHED_EXPORT_CHUNK,
@@ -424,11 +325,11 @@ class ListReceiptAiAssistFeedbackHandler:
     def __init__(
         self,
         *,
-        session: Session,
+        feedback: ReceiptAiAssistFeedbackRepository,
         imports: ReceiptImportRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
     ) -> None:
-        self._session = session
+        self._feedback = feedback
         self._imports = imports
         self._authorizer = authorizer
 
@@ -439,32 +340,7 @@ class ListReceiptAiAssistFeedbackHandler:
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=import_row.destination_site_id)),
             RECEIPTS_WRITE,
         )
-        rows = self._session.scalars(
-            select(ReceiptAiAssistFeedback)
-            .where(
-                ReceiptAiAssistFeedback.tenant_id == context.tenant_id,
-                ReceiptAiAssistFeedback.receipt_import_id == receipt_import_id,
-            )
-            .order_by(ReceiptAiAssistFeedback.line_index, ReceiptAiAssistFeedback.updated_at.desc())
-        ).all()
-        return tuple(_to_item(row) for row in rows)
-
-
-def _to_item(row: ReceiptAiAssistFeedback) -> ReceiptAiAssistFeedbackItem:
-    return ReceiptAiAssistFeedbackItem(
-        id=row.id,
-        receipt_import_id=row.receipt_import_id,
-        source_receipt_import_id=row.source_receipt_import_id,
-        line_index=row.line_index,
-        page_number=row.page_number,
-        raw_text=row.raw_text,
-        kind_shown=row.kind_shown,
-        vote=row.vote,
-        reason=row.reason,
-        assist_source=row.assist_source,
-        parser_miss=row.parser_miss,
-        created_by_user_id=row.created_by_user_id,
-        created_at=row.created_at,
-        updated_at=row.updated_at,
-        chosen_catalog_name=row.chosen_catalog_name,
-    )
+        return self._feedback.list_for_import(
+            tenant_id=context.tenant_id,
+            receipt_import_id=receipt_import_id,
+        )

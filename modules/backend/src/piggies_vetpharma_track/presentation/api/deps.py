@@ -444,6 +444,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_or
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_request import (
     SqlAlchemyPurchaseRequestRepository,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.receipt_ai_assist_feedback import (
+    SqlAlchemyReceiptAiAssistFeedbackRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.receipt_import import (
     SqlAlchemyReceiptImportRepository,
 )
@@ -2256,7 +2259,7 @@ def get_triage_receipt_import_handler(
         authorizer=authorizer,
         decision_model=decision_model,
         feedback=ListReceiptAiAssistFeedbackHandler(
-            session=session,
+            feedback=SqlAlchemyReceiptAiAssistFeedbackRepository(session),
             imports=imports,
             authorizer=authorizer,
         ),
@@ -2268,7 +2271,7 @@ def get_submit_receipt_ai_assist_feedback_handler(
 ) -> SubmitReceiptAiAssistFeedbackHandler:
     """Compose store-and-review thumbs feedback for AI assist lines."""
     return SubmitReceiptAiAssistFeedbackHandler(
-        session=session,
+        feedback=SqlAlchemyReceiptAiAssistFeedbackRepository(session),
         imports=SqlAlchemyReceiptImportRepository(session),
         authorizer=_authorizer(session),
     )
@@ -2279,7 +2282,7 @@ def get_list_receipt_ai_assist_feedback_handler(
 ) -> ListReceiptAiAssistFeedbackHandler:
     """Compose review listing of AI assist thumbs feedback."""
     return ListReceiptAiAssistFeedbackHandler(
-        session=session,
+        feedback=SqlAlchemyReceiptAiAssistFeedbackRepository(session),
         imports=SqlAlchemyReceiptImportRepository(session),
         authorizer=_authorizer(session),
     )
@@ -2290,7 +2293,7 @@ def get_list_detached_receipt_ai_assist_feedback_handler(
 ) -> ListDetachedReceiptAiAssistFeedbackHandler:
     """Compose tenant-wide archive of AI assist votes after import purge."""
     return ListDetachedReceiptAiAssistFeedbackHandler(
-        session=session,
+        feedback=SqlAlchemyReceiptAiAssistFeedbackRepository(session),
         authorizer=_authorizer(session),
     )
 
@@ -2300,7 +2303,7 @@ def get_export_detached_receipt_ai_assist_feedback_handler(
 ) -> ExportDetachedReceiptAiAssistFeedbackHandler:
     """Compose tenant-admin CSV export of detached AI assist votes."""
     return ExportDetachedReceiptAiAssistFeedbackHandler(
-        session=session,
+        feedback=SqlAlchemyReceiptAiAssistFeedbackRepository(session),
         authorizer=_authorizer(session),
     )
 
@@ -2310,7 +2313,7 @@ def get_update_detached_receipt_ai_assist_feedback_handler(
 ) -> UpdateDetachedReceiptAiAssistFeedbackHandler:
     """Compose update of detached AI assist votes (receipts.write on any site)."""
     return UpdateDetachedReceiptAiAssistFeedbackHandler(
-        session=session,
+        feedback=SqlAlchemyReceiptAiAssistFeedbackRepository(session),
         authorizer=_authorizer(session),
     )
 

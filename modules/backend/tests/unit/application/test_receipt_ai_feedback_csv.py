@@ -5,18 +5,17 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from piggies_vetpharma_track.application.ports.receipt_ai_assist_feedback import (
+    ReceiptAiAssistFeedbackRecord,
+)
 from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback import (
     _rows_to_csv,
-)
-from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import (
-    ReceiptAiAssistFeedback,
 )
 
 
 def test_detached_feedback_csv_includes_source_import() -> None:
     source = uuid4()
-    row = ReceiptAiAssistFeedback(
-        tenant_id=uuid4(),
+    row = ReceiptAiAssistFeedbackRecord(
         id=uuid4(),
         receipt_import_id=None,
         source_receipt_import_id=source,
