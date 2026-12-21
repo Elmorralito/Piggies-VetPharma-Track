@@ -103,6 +103,7 @@ export function GlobalSearchBox({
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
   const [debouncedValue, setDebouncedValue] = useState("");
+  const [layoutVisible, setLayoutVisible] = useState(false);
   const kindsKey = (kinds ?? []).join(",");
   const trimmed = value.trim();
   const skipRemote =
@@ -116,6 +117,16 @@ export function GlobalSearchBox({
     return () => window.clearTimeout(handle);
   }, [trimmed]);
 
+  useEffect(() => {
+    const update = () => {
+      const input = ref.current;
+      setLayoutVisible(Boolean(input && input.getClientRects().length > 0));
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [debouncedValue, ref, skipRemote]);
+
   const searchQuery = useQuery({
     queryKey: [
       ...(keys ? keys.resource("global-search").list() : ["global-search", "unauthenticated"]),
@@ -124,21 +135,13 @@ export function GlobalSearchBox({
       siteId ?? "",
       kindsKey,
     ],
-    enabled: Boolean(keys) && !skipRemote && debouncedValue.length >= 2 && debouncedValue === trimmed,
+    enabled:
+      Boolean(keys) &&
+      layoutVisible &&
+      !skipRemote &&
+      debouncedValue.length >= 2 &&
+      debouncedValue === trimmed,
     queryFn: async ({ signal }) => {
-      const input = ref.current;
-      // Hidden twin (md vs mobile) must not fire search; layout visibility is the gate.
-      if (input == null || input.getClientRects().length === 0) {
-        return {
-          q: debouncedValue,
-          kinds: [],
-          bin_id: binId ?? null,
-          site_id: siteId ?? null,
-          site_ids: null,
-          limit: 20,
-          items: [],
-        } satisfies GlobalSearchResponse;
-      }
       const params: Record<string, string | string[]> = {
         q: debouncedValue,
         limit: "20",
