@@ -30,8 +30,11 @@ semantics. Highest regression risk — track under `papita-unified-auth`, not a 
 
 ### C. Idempotency / outbox **table** swaps
 
-App `idempotency_record` / `outbox_event` schemas differ from framework tables. Keep app
-stores until a dedicated migration + dual-write plan exists (**human approval** for shared DB).
+App `idempotency_record` / `outbox_event` schemas differ from framework tables. **Decision: keep
+the app stores (option A).** They already meet the platform contracts (tenant FK, RLS,
+same-transaction outbox), and the framework tables would widen idempotency scope to principal and
+route. Any future swap follows [`papita-idempotency-outbox-swap-plan.md`](papita-idempotency-outbox-swap-plan.md)
+and needs **human approval** for the shared DB.
 
 ### D. Metrics / step 8
 
