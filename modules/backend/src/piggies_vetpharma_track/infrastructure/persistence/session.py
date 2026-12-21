@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from uuid import UUID
 
-from papita.data.tenancy import TenancyConfig, TenantSessionFactory, bind_tenant
+from papita.data.tenancy import TenancyConfig, bind_tenant
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -28,11 +28,6 @@ def build_sync_engine(settings: Settings) -> Engine:
 def build_session_factory(engine: Engine) -> sessionmaker[Session]:
     """Return a session factory bound to the given engine."""
     return sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
-
-
-def build_tenant_session_factory(session_factory: sessionmaker[Session]) -> TenantSessionFactory:
-    """Framework tenant sessions with the app RLS role and ``app.tenant_id`` GUC."""
-    return TenantSessionFactory(session_factory, _TENANCY)
 
 
 def set_tenant_rls_context(session: Session, tenant_id: UUID) -> None:
