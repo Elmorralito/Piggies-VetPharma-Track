@@ -7,18 +7,16 @@ export type SiteRoleGrant = ApiSchema<"SiteRoleGrantResponse">;
 
 export type SitePermissions = ApiSchema<"SitePermissionsResponse">;
 
-export type AuthContext = {
-  tenant_id: string;
-  user_id: string;
-  email: string;
-  display_name?: string;
-  display_name_provisional?: boolean;
-  password_changeable?: boolean;
-  linked_providers?: string[];
-  role_codes: string[];
-  site_role_grants: SiteRoleGrant[];
-  site_permissions?: SitePermissions[];
-};
+export type AuthContext = Omit<
+  ApiSchema<"AuthContextResponse">,
+  "display_name" | "display_name_provisional" | "password_changeable"
+> &
+  Partial<
+    Pick<
+      ApiSchema<"AuthContextResponse">,
+      "display_name" | "display_name_provisional" | "password_changeable"
+    >
+  >;
 
 export type TenantSettings = {
   allow_access_requests: boolean;
@@ -67,11 +65,7 @@ export type ChartUnit = "day" | "week" | "month";
 export type TrackingToleranceMode = "percent" | "stddev";
 export type TrackingStatus = "within" | "above" | "below" | "insufficient_history";
 
-export type ChartMetricBand = {
-  baseline: string | null;
-  lower: string | null;
-  upper: string | null;
-};
+export type ChartMetricBand = Required<ApiSchema<"ChartMetricBandResponse">>;
 
 export type ChartPoint = {
   period_start: string;

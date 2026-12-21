@@ -1,8 +1,10 @@
 "use client";
 
-
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Select } from "@/components/Select";
-import { FormEvent, useEffect, useId, useState } from "react";
+import { FormEvent, useId, useMemo, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FeedbackFlash } from "@/components/FeedbackFlash";
@@ -14,7 +16,7 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { hasTenantAdmin } from "@/lib/acl";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import {
   formatLocaleNameSummary,
@@ -22,23 +24,14 @@ import {
   splitLocaleNames,
   type LocaleNameRow,
 } from "@/lib/localeNameOverrides";
+import type { ApiSchema } from "@/lib/types";
 import { uomDisplayName } from "@/lib/uomLabel";
 
-type UomType = {
-  id: string;
-  code: string;
-  name: string;
+type UomType = Omit<ApiSchema<"UomTypeResponse">, "name_es"> & {
   name_es: string | null;
-  is_active: boolean;
 };
-type UomUnit = {
-  id: string;
-  type_id: string;
-  type_code: string;
-  code: string;
-  name: string;
+type UomUnit = Omit<ApiSchema<"UomUnitResponse">, "name_es"> & {
   name_es: string | null;
-  is_active: boolean;
 };
 type FormFeedback = { tone: "ok" | "exists"; text: string };
 type EditTarget =
@@ -51,12 +44,22 @@ export default function AdminUomPage() {
   const t = useMessages();
   const a = t.admin;
   const { locale } = useLocale();
+  const queryClient = useQueryClient();
+  const isAdmin = hasTenantAdmin(auth);
+  const uomQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource("admin-uom")
+        .list({ include_inactive: "true" }),
+    [auth.tenant_id, auth.user_id],
+  );
   const createTypeLocaleId = useId();
   const createUnitLocaleId = useId();
   const editLocaleBlockId = useId();
-  const [types, setTypes] = useState<UomType[]>([]);
-  const [units, setUnits] = useState<UomUnit[]>([]);
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const [mutationError, setMutationError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [typeFeedback, setTypeFeedback] = useState<FormFeedback | null>(null);
   const [unitFeedback, setUnitFeedback] = useState<FormFeedback | null>(null);
@@ -69,30 +72,110 @@ export default function AdminUomPage() {
   const tenantDefaultLocale = settings.default_locale as Locale;
   const defaultNameHelp = a.localeDefaultNameHelp.replace("{language}", LOCALE_LABELS[tenantDefaultLocale]);
 
-  async function reload() {
-    const data = await apiFetch<{ types: UomType[]; units: UomUnit[] }>("admin/uom", {
-      searchParams: { include_inactive: "true" },
-    });
-    setTypes(
-      (data.types ?? []).map((item) => ({
-        ...item,
-        name_es: item.name_es ?? null,
-      })),
-    );
-    setUnits(
-      (data.units ?? []).map((item) => ({
-        ...item,
-        name_es: item.name_es ?? null,
-      })),
-    );
-  }
+  const uomQuery = useQuery({
+    queryKey: uomQueryKey,
+    enabled: isAdmin,
+    queryFn: async () => {
+      const data = await apiFetch<{ types: UomType[]; units: UomUnit[] }>("admin/uom", {
+        searchParams: { include_inactive: "true" },
+      });
+      return {
+        types: (data.types ?? []).map((item) => ({
+          ...item,
+          name_es: item.name_es ?? null,
+        })),
+        units: (data.units ?? []).map((item) => ({
+          ...item,
+          name_es: item.name_es ?? null,
+        })),
+      };
+    },
+  });
 
-  useEffect(() => {
-    if (!hasTenantAdmin(auth)) return;
-    void reload().catch((err) => setError(formatApiError(err)));
-  }, [auth]);
+  const createTypeMutation = useMutation({
+    mutationFn: idempotentMutation(
+      async (body: Record<string, unknown>, idempotencyKey: string) => {
+        await apiFetch("admin/uom/types", {
+          method: "POST",
+          idempotencyKey,
+          body,
+        });
+      },
+    ),
+    onSuccess: async () => {
+      setCreateTypeLocaleRows([]);
+      setTypeFeedback({ tone: "ok", text: a.uomTypeCreated });
+      await queryClient.invalidateQueries({ queryKey: uomQueryKey });
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_UOM_CODE") {
+        setTypeFeedback({ tone: "exists", text: a.uomTypeExists });
+        return;
+      }
+      setMutationError(formatApiError(err));
+    },
+  });
 
-  if (!hasTenantAdmin(auth)) {
+  const createUnitMutation = useMutation({
+    mutationFn: idempotentMutation(
+      async (body: Record<string, unknown>, idempotencyKey: string) => {
+        await apiFetch("admin/uom/units", {
+          method: "POST",
+          idempotencyKey,
+          body,
+        });
+      },
+    ),
+    onSuccess: async () => {
+      setCreateUnitLocaleRows([]);
+      setUnitFeedback({ tone: "ok", text: a.uomUnitCreated });
+      await queryClient.invalidateQueries({ queryKey: uomQueryKey });
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_UOM_CODE") {
+        setUnitFeedback({ tone: "exists", text: a.uomUnitExists });
+        return;
+      }
+      setMutationError(formatApiError(err));
+    },
+  });
+
+  const seedDefaultsMutation = useMutation({
+    mutationFn: idempotentMutation(async (_vars: void, idempotencyKey: string) => {
+      await apiFetch("admin/uom/seed-defaults", {
+        method: "POST",
+        idempotencyKey,
+        body: {},
+      });
+    }),
+    onSuccess: async () => {
+      setMessage(a.uomSeeded);
+      await queryClient.invalidateQueries({ queryKey: uomQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+    },
+  });
+
+  const patchMutation = useMutation({
+    mutationFn: idempotentMutation(
+      async (vars: { path: string; body: Record<string, unknown> }, idempotencyKey: string) => {
+        await apiFetch(vars.path, {
+          method: "PATCH",
+          idempotencyKey,
+          body: vars.body,
+        });
+      },
+    ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: uomQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+    },
+  });
+
+  if (!isAdmin) {
     return (
       <div className="max-w-xl">
         <ErrorPanel title={a.accessDeniedTitle} guidance={a.accessDeniedGuidance} />
@@ -100,113 +183,76 @@ export default function AdminUomPage() {
     );
   }
 
+  const types = uomQuery.data?.types ?? [];
+  const units = uomQuery.data?.units ?? [];
+  const error = mutationError ?? (uomQuery.error ? formatApiError(uomQuery.error) : null);
+  const mutating =
+    createTypeMutation.isPending ||
+    createUnitMutation.isPending ||
+    seedDefaultsMutation.isPending ||
+    patchMutation.isPending;
+
   async function createType(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    setMutationError(null);
     setMessage(null);
     setTypeFeedback(null);
     setUnitFeedback(null);
     const form = event.currentTarget;
     const data = new FormData(form);
     try {
-      await apiFetch("admin/uom/types", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          code: String(data.get("code")),
-          ...joinLocaleNames(String(data.get("name")), createTypeLocaleRows, tenantDefaultLocale),
-        },
+      await createTypeMutation.mutateAsync({
+        code: String(data.get("code")),
+        ...joinLocaleNames(String(data.get("name")), createTypeLocaleRows, tenantDefaultLocale),
       });
       form.reset();
-      setCreateTypeLocaleRows([]);
-      setTypeFeedback({ tone: "ok", text: a.uomTypeCreated });
-      await reload();
-    } catch (err) {
-      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_UOM_CODE") {
-        setTypeFeedback({ tone: "exists", text: a.uomTypeExists });
-        return;
-      }
-      setError(formatApiError(err));
+    } catch {
+      // Handled in createTypeMutation.onError
     }
   }
 
   async function createUnit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    setMutationError(null);
     setMessage(null);
     setTypeFeedback(null);
     setUnitFeedback(null);
     const form = event.currentTarget;
     const data = new FormData(form);
     try {
-      await apiFetch("admin/uom/units", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          type_id: String(data.get("type_id")),
-          code: String(data.get("code")),
-          ...joinLocaleNames(String(data.get("name")), createUnitLocaleRows, tenantDefaultLocale),
-        },
+      await createUnitMutation.mutateAsync({
+        type_id: String(data.get("type_id")),
+        code: String(data.get("code")),
+        ...joinLocaleNames(String(data.get("name")), createUnitLocaleRows, tenantDefaultLocale),
       });
       form.reset();
-      setCreateUnitLocaleRows([]);
-      setUnitFeedback({ tone: "ok", text: a.uomUnitCreated });
-      await reload();
-    } catch (err) {
-      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_UOM_CODE") {
-        setUnitFeedback({ tone: "exists", text: a.uomUnitExists });
-        return;
-      }
-      setError(formatApiError(err));
+    } catch {
+      // Handled in createUnitMutation.onError
     }
   }
 
   async function seedDefaults() {
-    setError(null);
+    setMutationError(null);
     setMessage(null);
     setTypeFeedback(null);
     setUnitFeedback(null);
-    try {
-      await apiFetch("admin/uom/seed-defaults", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {},
-      });
-      setMessage(a.uomSeeded);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    await seedDefaultsMutation.mutateAsync(undefined).catch(() => undefined);
   }
 
   async function setTypeActive(type: UomType, isActive: boolean) {
-    setError(null);
+    setMutationError(null);
     setMessage(null);
-    try {
-      await apiFetch(`admin/uom/types/${type.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: { is_active: isActive },
-      });
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    await patchMutation
+      .mutateAsync({ path: `admin/uom/types/${type.id}`, body: { is_active: isActive } })
+      .catch(() => undefined);
   }
 
   async function setUnitActive(unit: UomUnit, isActive: boolean) {
-    setError(null);
+    setMutationError(null);
     setMessage(null);
-    try {
-      await apiFetch(`admin/uom/units/${unit.id}`, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: { is_active: isActive },
-      });
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
+    await patchMutation
+      .mutateAsync({ path: `admin/uom/units/${unit.id}`, body: { is_active: isActive } })
+      .catch(() => undefined);
   }
 
   function startEditType(type: UomType) {
@@ -214,7 +260,7 @@ export default function AdminUomPage() {
     const split = splitLocaleNames(type, tenantDefaultLocale);
     setEditName(split.primary);
     setEditLocaleRows(split.rows);
-    setError(null);
+    setMutationError(null);
     setMessage(null);
   }
 
@@ -223,7 +269,7 @@ export default function AdminUomPage() {
     const split = splitLocaleNames(unit, tenantDefaultLocale);
     setEditName(split.primary);
     setEditLocaleRows(split.rows);
-    setError(null);
+    setMutationError(null);
     setMessage(null);
   }
 
@@ -236,23 +282,22 @@ export default function AdminUomPage() {
   async function saveLabels() {
     const name = editName.trim();
     if (!editing || !name) return;
-    setError(null);
+    setMutationError(null);
     setMessage(null);
+    const kind = editing.kind;
     const path =
-      editing.kind === "type"
+      kind === "type"
         ? `admin/uom/types/${editing.id}`
         : `admin/uom/units/${editing.id}`;
     try {
-      await apiFetch(path, {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
+      await patchMutation.mutateAsync({
+        path,
         body: joinLocaleNames(name, editLocaleRows, tenantDefaultLocale),
       });
-      setMessage(editing.kind === "type" ? a.uomTypeUpdated : a.uomUnitUpdated);
+      setMessage(kind === "type" ? a.uomTypeUpdated : a.uomUnitUpdated);
       cancelEdit();
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
+    } catch {
+      // Handled in patchMutation.onError
     }
   }
 
@@ -280,7 +325,8 @@ export default function AdminUomPage() {
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          className="inline-flex items-center justify-center text-sm min-h-11 px-3 rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-teal-soft/70 active:bg-teal-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+          disabled={mutating}
+          className="inline-flex items-center justify-center text-sm min-h-11 px-3 rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-teal-soft/70 active:bg-teal-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-60"
           onClick={() => void seedDefaults()}
         >
           {a.uomSeedDefaults}
@@ -313,7 +359,11 @@ export default function AdminUomPage() {
             tenantDefaultLocale={tenantDefaultLocale}
           />
         </div>
-        <button type="submit" className="vp-btn-primary px-4 py-2 text-sm min-h-11">
+        <button
+          type="submit"
+          disabled={mutating}
+          className="vp-btn-primary px-4 py-2 text-sm min-h-11 disabled:opacity-60"
+        >
           {a.uomCreateType}
         </button>
         {typeFeedback ? <FeedbackFlash tone={typeFeedback.tone} text={typeFeedback.text} /> : null}
@@ -359,7 +409,11 @@ export default function AdminUomPage() {
             tenantDefaultLocale={tenantDefaultLocale}
           />
         </div>
-        <button type="submit" className="vp-btn-primary px-4 py-2 text-sm min-h-11">
+        <button
+          type="submit"
+          disabled={mutating}
+          className="vp-btn-primary px-4 py-2 text-sm min-h-11 disabled:opacity-60"
+        >
           {a.uomCreateUnit}
         </button>
         {unitFeedback ? <FeedbackFlash tone={unitFeedback.tone} text={unitFeedback.text} /> : null}

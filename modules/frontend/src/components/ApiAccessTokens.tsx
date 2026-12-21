@@ -1,6 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { createQueryKeys } from "@papita/web-core";
+import { idempotentMutation } from "@papita/web-data";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -14,7 +17,7 @@ import {
   type TableColumnDef,
 } from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { formatDateTime } from "@/lib/formatDate";
 
@@ -46,16 +49,84 @@ export function ApiAccessTokens({
   const t = useMessages();
   const a = t.account;
   const { locale } = useLocale();
-  const [rows, setRows] = useState<TokenRow[]>([]);
-  const [phase, setPhase] = useState<"loading" | "hidden" | "ready">("loading");
-  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<{ title: string; guidance: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [days, setDays] = useState("90");
 
   const listPath = scope === "own" ? "authorization/api-tokens" : "admin/api-tokens";
+  const tokensQueryKey = useMemo(
+    () =>
+      createQueryKeys({
+        tenantId: auth.tenant_id,
+        principalId: auth.user_id,
+      })
+        .resource(scope === "own" ? "own-api-tokens" : "admin-api-tokens")
+        .lists(),
+    [auth.tenant_id, auth.user_id, scope],
+  );
+
+  const tokensQuery = useQuery({
+    queryKey: tokensQueryKey,
+    queryFn: async () => {
+      const body = await apiFetch<TokenList>(listPath);
+      return body.items ?? [];
+    },
+    retry: (failureCount, err) => {
+      if (err instanceof ApiClientError && err.status === 403 && scope === "own") {
+        return false;
+      }
+      return failureCount < 1;
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: idempotentMutation<{ name: string; expires_in_days: number }, CreatedToken>(
+      async (vars, idempotencyKey) => {
+        return apiFetch<CreatedToken>(listPath, {
+          method: "POST",
+          idempotencyKey,
+          body: vars,
+        });
+      },
+    ),
+    onSuccess: async (created) => {
+      setName("");
+      setDays("90");
+      if (created.secret) {
+        setSecret(created.secret);
+        setNotice(a.apiTokensCreated);
+      } else {
+        setSecret(null);
+        setNotice(a.apiTokensAlreadyIssued);
+      }
+      await queryClient.invalidateQueries({ queryKey: tokensQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+    },
+  });
+
+  const revokeMutation = useMutation({
+    mutationFn: idempotentMutation(async (tokenId: string, idempotencyKey: string) => {
+      await apiFetch(`${listPath}/${tokenId}/revoke`, {
+        method: "POST",
+        idempotencyKey,
+        body: {},
+      });
+    }),
+    onSuccess: async () => {
+      setNotice(a.apiTokensRevoked);
+      await queryClient.invalidateQueries({ queryKey: tokensQueryKey });
+    },
+    onError: (err) => {
+      setMutationError(formatApiError(err));
+    },
+  });
+
+  const rows = useMemo(() => tokensQuery.data ?? [], [tokensQuery.data]);
 
   const columns = useMemo<TableColumnDef[]>(() => {
     const defs: TableColumnDef[] = [
@@ -105,81 +176,31 @@ export function ApiAccessTokens({
   );
   const paging = usePagedList(sorted, prefs.pageSize);
 
-  async function reload() {
-    const body = await apiFetch<TokenList>(listPath);
-    setRows(body.items ?? []);
-    setPhase("ready");
-  }
+  const hiddenForOwn403 =
+    scope === "own" &&
+    tokensQuery.error instanceof ApiClientError &&
+    tokensQuery.error.status === 403;
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const body = await apiFetch<TokenList>(listPath);
-        if (cancelled) return;
-        setRows(body.items ?? []);
-        setPhase("ready");
-      } catch (err) {
-        if (cancelled) return;
-        if (err instanceof ApiClientError && err.status === 403 && scope === "own") {
-          setPhase("hidden");
-          return;
-        }
-        setError(formatApiError(err));
-        setPhase("ready");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [listPath, scope]);
+  if (tokensQuery.isPending || hiddenForOwn403) return null;
+
+  const busy = createMutation.isPending || revokeMutation.isPending;
+  const error =
+    mutationError ?? (tokensQuery.error ? formatApiError(tokensQuery.error) : null);
 
   async function onCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const lifetime = Number(days);
     if (!name.trim() || !Number.isInteger(lifetime) || lifetime < 1 || lifetime > 365) return;
-    setBusy(true);
-    setError(null);
+    setMutationError(null);
     setNotice(null);
-    try {
-      const created = await apiFetch<CreatedToken>(listPath, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: { name: name.trim(), expires_in_days: lifetime },
-      });
-      setName("");
-      setDays("90");
-      if (created.secret) {
-        setSecret(created.secret);
-        setNotice(a.apiTokensCreated);
-      } else {
-        setSecret(null);
-        setNotice(a.apiTokensAlreadyIssued);
-      }
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
+    await createMutation
+      .mutateAsync({ name: name.trim(), expires_in_days: lifetime })
+      .catch(() => undefined);
   }
 
   async function revoke(tokenId: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      await apiFetch(`${listPath}/${tokenId}/revoke`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {},
-      });
-      setNotice(a.apiTokensRevoked);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
+    setMutationError(null);
+    await revokeMutation.mutateAsync(tokenId).catch(() => undefined);
   }
 
   async function copySecret() {
@@ -191,8 +212,6 @@ export function ApiAccessTokens({
       setNotice(a.apiTokensCopyFailed);
     }
   }
-
-  if (phase !== "ready") return null;
 
   const statusLabel: Record<TokenStatus, string> = {
     active: a.apiTokensStatusActive,
