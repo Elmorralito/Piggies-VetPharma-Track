@@ -88,6 +88,8 @@ def test_root_openapi_and_docs_are_served_and_api_docs_are_not() -> None:
 
 
 _HARDENED_HOSTS = ["piggies-vetpharma-backend", "127.0.0.1"]
+# Hardened environments require REDIS_URL for shared rate limits; the client connects lazily.
+_HARDENED_REDIS_URL = "redis://127.0.0.1:6379/0"
 
 
 def test_hardened_environment_refuses_to_boot_without_explicit_hosts() -> None:
@@ -101,6 +103,7 @@ def test_allowed_hosts_env_accepts_json_and_comma_separated(monkeypatch: pytest.
     monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-key-minimum-32-characters")
     monkeypatch.setenv("ENVIRONMENT", "prod")
     monkeypatch.setenv("ALLOWED_HOSTS", '["piggies-vetpharma-backend","127.0.0.1"]')
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")
     assert Settings(_env_file=None).allowed_hosts == ["piggies-vetpharma-backend", "127.0.0.1"]
 
     monkeypatch.setenv("ALLOWED_HOSTS", " piggies-vetpharma-backend , 127.0.0.1 ")
@@ -108,22 +111,33 @@ def test_allowed_hosts_env_accepts_json_and_comma_separated(monkeypatch: pytest.
 
 
 def test_hardened_api_accepts_listed_service_host_on_schema() -> None:
-    client = TestClient(_build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS), raise_server_exceptions=False)
+    client = TestClient(
+        _build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS, redis_url=_HARDENED_REDIS_URL),
+        raise_server_exceptions=False,
+    )
     response = client.get("/openapi.json", headers={"host": "piggies-vetpharma-backend:8000"})
     assert response.status_code == 200
     assert response.headers["strict-transport-security"].startswith("max-age=")
 
 
 def test_hardened_api_rejects_unlisted_host() -> None:
-    client = TestClient(_build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS), raise_server_exceptions=False)
+    client = TestClient(
+        _build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS, redis_url=_HARDENED_REDIS_URL),
+        raise_server_exceptions=False,
+    )
     assert client.get("/openapi.json", headers={"host": "evil.example.com"}).status_code == 400
 
 
 def test_probes_bypass_host_check_in_hardened_environment() -> None:
-    client = TestClient(_build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS), raise_server_exceptions=False)
+    client = TestClient(
+        _build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS, redis_url=_HARDENED_REDIS_URL),
+        raise_server_exceptions=False,
+    )
     # Kubelet probes send the pod IP as Host; the platform lets /health through.
     assert client.get("/health/live", headers={"host": "192.0.2.7:8000"}).status_code == 200
-    assert client.get("/health/ready", headers={"host": "192.0.2.7:8000"}).status_code == 200
+    # Readiness also pings Redis (configured here, not running in unit tests); only assert the
+    # host check does not reject the probe.
+    assert client.get("/health/ready", headers={"host": "192.0.2.7:8000"}).status_code != 400
 
 
 def test_local_environment_does_not_check_host() -> None:
