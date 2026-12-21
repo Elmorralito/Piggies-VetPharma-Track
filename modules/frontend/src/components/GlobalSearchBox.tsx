@@ -90,7 +90,10 @@ export function GlobalSearchBox({
   const s = t.search;
   const { auth } = useSelectedBin();
   const keys = useMemo(
-    () => createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id }),
+    () =>
+      auth.tenant_id
+        ? createQueryKeys({ tenantId: auth.tenant_id, principalId: auth.user_id })
+        : null,
     [auth.tenant_id, auth.user_id],
   );
   const listboxId = useId();
@@ -115,13 +118,13 @@ export function GlobalSearchBox({
 
   const searchQuery = useQuery({
     queryKey: [
-      ...keys.resource("global-search").list(),
+      ...(keys ? keys.resource("global-search").list() : ["global-search", "unauthenticated"]),
       debouncedValue,
       binId ?? "",
       siteId ?? "",
       kindsKey,
     ],
-    enabled: !skipRemote && debouncedValue.length >= 2 && debouncedValue === trimmed,
+    enabled: Boolean(keys) && !skipRemote && debouncedValue.length >= 2 && debouncedValue === trimmed,
     queryFn: async ({ signal }) => {
       const input = ref.current;
       // Hidden twin (md vs mobile) must not fire search; layout visibility is the gate.
