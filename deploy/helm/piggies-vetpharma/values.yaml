@@ -187,28 +187,21 @@ workers:
 
 # Optional barely-ai-agent wiring (#169). Off by default — NullDecisionClient /
 # NullFinancialAspectClient keep Insights/receipts/replenishment fully usable.
-# Enable only after NetworkPolicy can reach the agent and FinSent uses
-# `--embedding --pooling last` (plus score-head ConfigMap). See docs/barely-ai-implementation-strategy.md.
+# Enable only after NetworkPolicy can reach the Kev-0.8B LXC (CT 234 on pve-005).
 barelyAi:
-  # -- Inject KEV_* / FINSENTQWEN_* into backend + orchestrator workers and open LAN egress to the agent.
+  # -- Inject KEV_* into backend + orchestrator workers and open LAN egress to Kev.
   enabled: false
-  # -- Non-secret base URLs (http://172.16.0.105:8009 / :8080 on lab).
+  # -- Non-secret base URL (http://172.16.20.14:8009 on lab CT 234).
   kevBaseUrl: ""
-  finsentqwenBaseUrl: ""
-  # -- Absolute path inside containers for finsentqwen-score-head.json.
-  scoreHeadPath: "/etc/piggies/ai/finsentqwen-score-head.json"
-  # -- Optional ConfigMap with key `finsentqwen-score-head.json` mounted read-only.
-  scoreHeadConfigMap: ""
-  # -- Optional Secret with KEV_API_KEY and/or FINSENTQWEN_API_KEY (Bearer keys).
+  # -- Optional Secret with KEV_API_KEY (Bearer key).
   existingSecret: ""
-  # -- Agent host IPs/CIDRs allowed for backend/worker egress (TCP 8009 + 8080).
+  # -- Agent host IPs/CIDRs allowed for backend/worker egress (TCP 8009).
   agentCidrs: []
-  # -- TCP ports on the agent (Kev System One + llama-server embeddings).
-  agentPorts: [8009, 8080]
-  # -- Optional overrides for Settings kev_timeout_seconds / finsentqwen_timeout_seconds.
-  # Multi-question System One on CPU often needs >8s; leave empty to keep app defaults.
+  # -- TCP port on the Kev host (System One API).
+  agentPorts: [8009]
+  # -- Optional override for Settings kev_timeout_seconds.
+  # Post-CUDA benchmark on GTX 1050: warm avg ~154 ms; leave empty to keep app default (8s).
   kevTimeoutSeconds: ""
-  finsentqwenTimeoutSeconds: ""
 
 # Hatchet offload (#171/#173/#174/#175). Requires lab addon `stacks/k8s-ha/addons/orchestrator/`
 # and a Secret with HATCHET_CLIENT_TOKEN (+ optional HOST_PORT). Keep legacy workers

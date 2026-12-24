@@ -20,7 +20,6 @@ from piggies_vetpharma_track.application.ports.decision_model import (
     SystemOneResponse,
 )
 from piggies_vetpharma_track.application.ports.financial_aspect_model import ASPECTS, AspectScore
-from piggies_vetpharma_track.infrastructure.ai.finsentqwen_llama_client import NullFinancialAspectClient
 from piggies_vetpharma_track.infrastructure.ai.kev_systemone_client import NullDecisionClient
 from piggies_vetpharma_track.infrastructure.cache.ai_analysis_cache import InMemoryTtlAiCache
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
@@ -35,6 +34,17 @@ from support.auth_settings import isolated_auth_settings
 from support.http_headers import bearer_headers
 from support.insights_world import AS_OF_PARAM, PASSWORD, World, build_world
 from support.password_session import access_token
+
+
+class NullFinancialAspectClient:
+    """Test double replacing retired FinSentQwen NullFinancialAspectClient."""
+
+    def score_passage(  # pylint: disable=useless-return
+        self, *, company: str, passage_text: str
+    ) -> dict[str, AspectScore] | None:
+        del company, passage_text
+        return None
+
 
 RANGE = {"from": "2026-06-01", "to": "2026-06-30"}
 
@@ -259,8 +269,6 @@ def test_outage_non_reliance_4_tiers_and_degraded_never_cached(db_engine: Engine
     base_settings = isolated_auth_settings().model_copy(
         update={
             "kev_base_url": "",
-            "finsentqwen_base_url": "",
-            "finsentqwen_score_head_path": "/nonexistent/score-head.json",
         }
     )
 
@@ -310,7 +318,7 @@ def test_outage_non_reliance_4_tiers_and_degraded_never_cached(db_engine: Engine
         tok = _login(client, world, "director-all")
         kev_only = client.post("/api/v1/insights/ai-analysis", headers=bearer_headers(tok), json=RANGE)
         assert kev_only.status_code == 200
-        assert kev_only.json()["degraded"] is True
+        assert kev_only.json()["degraded"] is False
         assert kev_only.json()["source"] == "kev-0.8b+deterministic"
 
     # Tier 3: FinSentQwen available, Kev offline.

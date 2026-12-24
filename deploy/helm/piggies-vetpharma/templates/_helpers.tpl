@@ -99,7 +99,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
-Barely-AI (Kev / FinSentQwen) env vars for any container that runs System One or embeddings.
+Kev-0.8B System One env vars for any container that runs System One inference.
 Receipt extract + insights triage run on orchestrator workers, not only the API.
 */}}
 {{- define "piggies.barelyAiEnv" -}}
@@ -108,21 +108,9 @@ Receipt extract + insights triage run on orchestrator workers, not only the API.
 - name: KEV_BASE_URL
   value: {{ .Values.barelyAi.kevBaseUrl | quote }}
 {{- end }}
-{{- if .Values.barelyAi.finsentqwenBaseUrl }}
-- name: FINSENTQWEN_BASE_URL
-  value: {{ .Values.barelyAi.finsentqwenBaseUrl | quote }}
-{{- end }}
-{{- if .Values.barelyAi.scoreHeadPath }}
-- name: FINSENTQWEN_SCORE_HEAD_PATH
-  value: {{ .Values.barelyAi.scoreHeadPath | quote }}
-{{- end }}
 {{- if .Values.barelyAi.kevTimeoutSeconds }}
 - name: KEV_TIMEOUT_SECONDS
   value: {{ .Values.barelyAi.kevTimeoutSeconds | quote }}
-{{- end }}
-{{- if .Values.barelyAi.finsentqwenTimeoutSeconds }}
-- name: FINSENTQWEN_TIMEOUT_SECONDS
-  value: {{ .Values.barelyAi.finsentqwenTimeoutSeconds | quote }}
 {{- end }}
 {{- end -}}
 {{- end -}}
@@ -135,11 +123,6 @@ Receipt extract + insights triage run on orchestrator workers, not only the API.
 {{- end -}}
 
 {{- define "piggies.barelyAiVolumeMount" -}}
-{{- if and .Values.barelyAi.enabled .Values.barelyAi.scoreHeadConfigMap .Values.barelyAi.scoreHeadPath }}
-- name: finsentqwen-score-head
-  mountPath: {{ .Values.barelyAi.scoreHeadPath | dir | quote }}
-  readOnly: true
-{{- end -}}
 {{- end -}}
 
 {{- define "piggies.barelyAiVolume" -}}
