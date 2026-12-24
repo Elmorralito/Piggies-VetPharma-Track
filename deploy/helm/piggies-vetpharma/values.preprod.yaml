@@ -118,19 +118,15 @@ workers:
   receiptExtract:
     enabled: false
 
-# barely-ai (#169/#194): ConfigMap/Secret synced via deploy/scripts/sync-barely-ai-preprod.sh
+# barely-ai (#316): Kev-0.8B CUDA on pve-005 CT 234 (FinSentQwen-14B retired).
 barelyAi:
   enabled: true
-  kevBaseUrl: "http://172.16.0.105:8009"
-  finsentqwenBaseUrl: "http://172.16.0.105:8080"
-  scoreHeadPath: "/etc/piggies/ai/finsentqwen-score-head.json"
-  scoreHeadConfigMap: piggies-finsentqwen-score-head
+  kevBaseUrl: "http://172.16.20.14:8009"
   existingSecret: piggies-barely-ai
-  # Multi-question System One on 2 CPU threads is ~9s; default 8s trips the circuit.
-  kevTimeoutSeconds: "45"
-  finsentqwenTimeoutSeconds: "60"
+  # Post-CUDA benchmark on GTX 1050: warm avg ~154 ms (cold ~220 ms).
+  kevTimeoutSeconds: "10"
   agentCidrs:
-    - 172.16.0.105/32
+    - 172.16.20.14/32
 
 # Hatchet offload (#171/#173/#174/#175). Token Secret must be tenant-scoped (piggies-preprod).
 # Requires backend image ≥ v1.22.0 (entrypoint includes orchestrator-realtime).

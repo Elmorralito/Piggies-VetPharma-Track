@@ -80,6 +80,7 @@ class DeepFinancialAnalysisResult:
     analysis: TenantLocationFinancialAnalysis
     cached: bool
     latency_ms: int
+    diagnostics: Mapping[str, Any] | None = None
 
 
 def _to_domain_aspects(raw: Mapping[str, AspectScore] | None) -> dict[str, DomainAspectScore] | None:
@@ -477,6 +478,26 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
             )
         return analysis
 
+    def _collect_kev_diagnostics(self) -> dict[str, Any] | None:
+        diag_fn = getattr(self._decision_model, "last_diagnostics", None)
+        if not callable(diag_fn):
+            return None
+        raw_diag = diag_fn()
+        return dict(raw_diag) if isinstance(raw_diag, Mapping) else None
+
+    @staticmethod
+    def _log_degraded_if_needed(
+        analysis: TenantLocationFinancialAnalysis,
+        kev_diag: Mapping[str, Any] | None,
+    ) -> None:
+        if analysis.degraded:
+            logger.warning(
+                "Deep financial analysis degraded (source=%s, reason=%s, kev_diag=%s)",
+                analysis.source,
+                analysis.degraded_reason,
+                kev_diag,
+            )
+
     def handle(  # pylint: disable=too-many-locals
         self,
         *,
@@ -570,6 +591,7 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
                         latency_ms=int((time.monotonic() - started) * 1000),
                     )
         deadline_token = bind_ai_deadline(started + _WALL_BUDGET_SECONDS)
+        kev_diag: Mapping[str, Any] | None = None
         try:
             try:
                 analysis = self._run_uncached_analysis(snapshot, compiled, kev_questions, started=started)
@@ -589,6 +611,7 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
                     authorized_site_ids=compiled.authorized_site_ids,
                     authorized_item_ids=compiled.authorized_item_ids,
                 )
+            kev_diag = self._collect_kev_diagnostics()
             if not analysis.degraded:
                 self._cache.set_json(cache_key, _serialize_analysis(analysis), ttl_seconds=self._cache_ttl)
         finally:
@@ -596,9 +619,11 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
             if flight_acquired:
                 self._cache.release_flight(cache_key)
 
+        self._log_degraded_if_needed(analysis, kev_diag)
         return DeepFinancialAnalysisResult(
             meta=meta,
             analysis=analysis,
             cached=False,
             latency_ms=int((time.monotonic() - started) * 1000),
+            diagnostics={"kev": kev_diag} if kev_diag is not None else None,
         )

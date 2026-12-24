@@ -2159,34 +2159,22 @@ def get_decision_model_port(
 
 
 @lru_cache(maxsize=1)
-def _financial_aspect_model_singleton(
-    base_url: str,
-    api_key: str,
-    score_head_path: str,
-    timeout_seconds: float,
-) -> FinancialAspectModelPort:
-    from piggies_vetpharma_track.infrastructure.ai.finsentqwen_llama_client import (
-        build_financial_aspect_model_port,
-    )
+def _financial_aspect_model_singleton() -> FinancialAspectModelPort:
+    from piggies_vetpharma_track.application.ports.financial_aspect_model import AspectScore
 
-    return build_financial_aspect_model_port(
-        base_url=base_url,
-        api_key=api_key,
-        score_head_path=score_head_path,
-        timeout_seconds=timeout_seconds,
-    )
+    class _NullFinancialAspectModel:
+        def score_passage(  # pylint: disable=useless-return
+            self, *, company: str, passage_text: str
+        ) -> dict[str, AspectScore] | None:
+            del company, passage_text
+            return None
+
+    return _NullFinancialAspectModel()
 
 
-def get_financial_aspect_model_port(
-    settings: Annotated[Settings, Depends(get_app_settings)],
-) -> FinancialAspectModelPort:
-    """Bind FinSentQwen-14B client when URL & score head exist; non-fatal null client otherwise."""
-    return _financial_aspect_model_singleton(
-        settings.finsentqwen_base_url.strip(),
-        settings.finsentqwen_api_key,
-        settings.finsentqwen_score_head_path.strip(),
-        settings.finsentqwen_timeout_seconds,
-    )
+def get_financial_aspect_model_port() -> FinancialAspectModelPort:
+    """Bind null financial aspect model (FinSentQwen-14B retired in #316; replaced in #318)."""
+    return _financial_aspect_model_singleton()
 
 
 def get_deep_financial_analysis_handler(

@@ -51,6 +51,19 @@ class NullDecisionClient:
 
     last_failure_reason: str | None = "kev_unconfigured"
 
+    def last_diagnostics(self) -> dict[str, Any]:
+        """Return diagnostic metadata for the unconfigured Kev client."""
+        return {
+            "latency_ms": None,
+            "http_status": None,
+            "circuit_state": "unconfigured",
+            "failure_reason": self.last_failure_reason,
+        }
+
+    def health_check(self) -> bool:
+        """Unconfigured client is never ready."""
+        return False
+
     def evaluate(  # pylint: disable=useless-return
         self,
         *,
@@ -184,7 +197,7 @@ class _KevCircuitBreaker:
             self._consecutive_timeouts = 0
 
 
-class HttpKevDecisionClient:
+class HttpKevDecisionClient:  # pylint: disable=too-many-instance-attributes
     """Stdlib ``urllib`` client for ``POST /v1/systemone`` with resilient circuit breaker."""
 
     def __init__(
@@ -198,6 +211,7 @@ class HttpKevDecisionClient:
         max_concurrent: int = 1,
     ) -> None:
         self._endpoint = f"{base_url.rstrip('/')}/v1/systemone"
+        self._health_endpoint = f"{base_url.rstrip('/')}/v1/models"
         self._api_key = api_key.strip()
         self._timeout = timeout_seconds
         self._concurrency = threading.BoundedSemaphore(max(1, max_concurrent))
@@ -205,23 +219,69 @@ class HttpKevDecisionClient:
             cooldown_seconds=circuit_cooldown_seconds,
             timeout_threshold=timeout_failure_threshold,
         )
+        self._diag_lock = threading.Lock()
+        self._last_latency_ms: float | None = None
+        self._last_http_status: int | None = None
+        self._last_failure_reason: str | None = None
 
     @property
     def last_failure_reason(self) -> str | None:
         """Last failure code observed on this client (``None`` after a successful call)."""
         return self._circuit.last_failure_reason
 
+    def _set_last_diag(
+        self,
+        *,
+        latency_ms: float | None = None,
+        http_status: int | None = None,
+        failure_reason: str | None = None,
+    ) -> None:
+        with self._diag_lock:
+            self._last_latency_ms = latency_ms
+            self._last_http_status = http_status
+            self._last_failure_reason = failure_reason
+
+    def last_diagnostics(self) -> dict[str, Any]:
+        """Return diagnostics from the most recent Kev call (safe across worker threads)."""
+        with self._diag_lock:
+            latency_ms = self._last_latency_ms
+            http_status = self._last_http_status
+            failure_reason = self._last_failure_reason
+        return {
+            "latency_ms": latency_ms,
+            "http_status": http_status,
+            "circuit_state": "open" if self._circuit.is_open() else "closed",
+            "failure_reason": failure_reason,
+        }
+
+    def health_check(self, *, timeout_seconds: float = 3.0) -> bool:
+        """Probe ``GET /v1/models`` (Kev does not serve ``/v1/health``)."""
+        headers = {"Accept": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        req = urllib.request.Request(self._health_endpoint, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+                return 200 <= int(getattr(resp, "status", 200)) < 300
+        except HTTPError, URLError, TimeoutError, OSError:
+            return False
+
     def reset_circuit(self) -> None:
         """Clear an open circuit (e.g. on explicit operator retry or after a healthy call)."""
         self._circuit.reset()
 
     def _post_raw(self, req: urllib.request.Request) -> str | None:
+        http_status: int | None = None
+        latency_ms: float | None = None
         with self._concurrency:
             if self._circuit.is_open():
                 self._circuit.set_failure_reason("kev_circuit_open")
+                self._set_last_diag(failure_reason="kev_circuit_open")
                 return None
+            t0 = time.monotonic()
             try:
                 with urllib.request.urlopen(req, timeout=remaining_timeout(self._timeout)) as resp:
+                    http_status = int(getattr(resp, "status", 200))
                     return str(resp.read().decode("utf-8"))
             except AnalysisBudgetExhausted:
                 self._circuit.set_failure_reason("kev_budget_exhausted")
@@ -231,6 +291,7 @@ class HttpKevDecisionClient:
                 logger.warning("Kev-0.8B returned non-UTF-8 payload; degrading: %s", exc)
                 return None
             except HTTPError as exc:
+                http_status = int(exc.code)
                 code_reason = f"kev_http_{exc.code}"
                 if exc.code >= 500:
                     self._circuit.trip(code_reason)
@@ -244,6 +305,13 @@ class HttpKevDecisionClient:
                 else:
                     self._circuit.trip("kev_conn_error")
                 return None
+            finally:
+                latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+                self._set_last_diag(
+                    latency_ms=latency_ms,
+                    http_status=http_status,
+                    failure_reason=self._circuit.last_failure_reason,
+                )
 
     def _decode_response(
         self,

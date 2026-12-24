@@ -474,9 +474,9 @@ def _deterministic_bottleneck(snapshot: TriageSnapshotInput) -> tuple[str, str, 
 
 _TIER_METADATA: Mapping[tuple[bool, bool], tuple[str, bool, str | None]] = {
     (True, True): ("finsentqwen-14b+kev-0.8b", False, None),
-    (False, True): ("kev-0.8b+deterministic", True, "finsentqwen_unavailable"),
+    (False, True): ("kev-0.8b+deterministic", False, None),
     (True, False): ("finsentqwen-14b+deterministic", True, "kev_unavailable"),
-    (False, False): ("deterministic_fallback", True, "ai_models_unavailable"),
+    (False, False): ("deterministic_fallback", True, "kev_unavailable"),
 }
 
 

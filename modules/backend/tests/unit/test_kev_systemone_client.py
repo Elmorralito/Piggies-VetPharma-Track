@@ -213,6 +213,34 @@ def test_http_kev_client_http_4xx_does_not_trip_circuit_while_5xx_does(monkeypat
     assert calls == 3
 
 
+def test_http_kev_client_diagnostics_and_health_check(monkeypatch: Any) -> None:
+    import concurrent.futures
+
+    seen_urls: list[str] = []
+
+    def ok_urlopen(req: Any, timeout: float = 0) -> _FakeHttpResponse:
+        del timeout
+        seen_urls.append(req.full_url)
+        if req.full_url.endswith("/v1/models"):
+            return _FakeHttpResponse(b'{"models":[]}')
+        return _FakeHttpResponse(json.dumps({"answers": {"escalate": {"noul": 0.5}}}).encode("utf-8"))
+
+    monkeypatch.setattr("urllib.request.urlopen", ok_urlopen)
+    client = HttpKevDecisionClient(base_url="http://172.16.20.14:8009")
+
+    assert client.health_check() is True
+    assert seen_urls[-1] == "http://172.16.20.14:8009/v1/models"
+
+    # Run evaluate on a worker thread and assert main thread reads diagnostics.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(client.evaluate, state="s", questions={"escalate": NoulQuestion(instructions="?")}).result()
+    diag = client.last_diagnostics()
+    assert isinstance(diag["latency_ms"], float)
+    assert diag["http_status"] == 200
+    assert diag["circuit_state"] == "closed"
+    assert diag["failure_reason"] is None
+
+
 def test_http_kev_client_fresh_timeout_window_after_cooldown(monkeypatch: Any) -> None:
     now = 100.0
     calls = 0
