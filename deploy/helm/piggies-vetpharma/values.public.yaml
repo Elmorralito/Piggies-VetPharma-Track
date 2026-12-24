@@ -72,19 +72,15 @@ backend:
     ALLOWED_HOSTS: '["piggies-vetpharma-backend","127.0.0.1"]'
     # REDIS_URL is injected by the chart when redis.enabled=true.
 
-# barely-ai (#169/#194): same agent as preprod. Secret/ConfigMap must exist in-ns
-# (copy from preprod or run sync-barely-ai-preprod.sh with PREPROD_NAMESPACE=piggies-vetpharma).
+# barely-ai (#316): Kev-0.8B CUDA on pve-005 CT 234 (FinSentQwen-14B retired).
 barelyAi:
   enabled: true
-  kevBaseUrl: "http://172.16.0.105:8009"
-  finsentqwenBaseUrl: "http://172.16.0.105:8080"
-  scoreHeadPath: "/etc/piggies/ai/finsentqwen-score-head.json"
-  scoreHeadConfigMap: piggies-finsentqwen-score-head
+  kevBaseUrl: "http://172.16.20.14:8009"
   existingSecret: piggies-barely-ai
-  kevTimeoutSeconds: "45"
-  finsentqwenTimeoutSeconds: "60"
+  # Post-CUDA benchmark on GTX 1050: warm avg ~154 ms (cold ~220 ms).
+  kevTimeoutSeconds: "10"
   agentCidrs:
-    - 172.16.0.105/32
+    - 172.16.20.14/32
 
 ingress:
   host: piggies.agroinversionesrbsas.com

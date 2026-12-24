@@ -450,6 +450,9 @@ def ai_analysis(  # pylint: disable=too-many-positional-arguments
             cached=result.cached,
             latency_ms=result.latency_ms,
         )
+        snapshot_payload = response.model_dump(mode="json", exclude_none=True)
+        if result.diagnostics is not None:
+            snapshot_payload["diagnostics"] = dict(result.diagnostics)
         _persist_ai_snapshot(
             session=session,
             tenant_id=context.tenant_id,
@@ -462,7 +465,7 @@ def ai_analysis(  # pylint: disable=too-many-positional-arguments
             primary_bottleneck=an.primary_bottleneck,
             recommended_disposition=an.recommended_disposition,
             escalate_noul=an.escalate_noul,
-            payload=response.model_dump(mode="json", exclude_none=True),
+            payload=snapshot_payload,
         )
         return status.HTTP_200_OK, response
 

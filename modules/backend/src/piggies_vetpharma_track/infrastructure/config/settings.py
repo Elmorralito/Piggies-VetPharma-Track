@@ -134,18 +134,14 @@ class Settings(PlatformSettings):
     # metadata, so flipping this does not break reads of previously stored objects.
     document_s3_compress: bool = False
 
-    # Optional barely-ai-agent integration (Kev-0.8B :8009 and FinSentQwen-14B :8080).
-    # Blank URLs bind null adapters so core operations never depend on AI availability.
+    # Optional Kev-0.8B System One integration (CT 234 on pve-005, :8009).
+    # Blank URL binds a null adapter so core operations never depend on AI availability.
     kev_base_url: str = ""
     kev_api_key: str = ""
     kev_timeout_seconds: float = Field(default=8.0, ge=1.0, le=60.0)
-    finsentqwen_base_url: str = ""
-    finsentqwen_api_key: str = ""
-    finsentqwen_score_head_path: str = ""
-    finsentqwen_timeout_seconds: float = Field(default=20.0, ge=1.0, le=90.0)
     ai_cache_ttl_seconds: int = Field(default=600, ge=30, le=3600)
 
-    @field_validator("kev_base_url", "finsentqwen_base_url")
+    @field_validator("kev_base_url")
     @classmethod
     def require_http_ai_base_url(cls, value: str) -> str:
         """Reject non-http(s) schemes (e.g. file://) when an AI base URL is configured."""

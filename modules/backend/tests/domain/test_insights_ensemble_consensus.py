@@ -165,7 +165,7 @@ def test_ensemble_consensus_modes_and_4_tier_degradation() -> None:
     )
     assert div.consensus_status == "divergent_watch"
 
-    # 3. Kev only (FinSentQwen offline)
+    # 3. Kev only (FinSentQwen-14B retired in #316 — healthy primary mode)
     kev_only = synthesize_ensemble_analysis(
         snap,
         compiled,
@@ -176,8 +176,8 @@ def test_ensemble_consensus_modes_and_4_tier_degradation() -> None:
         kev_escalate_noul=Decimal("0.6000"),
     )
     assert kev_only.source == "kev-0.8b+deterministic"
-    assert kev_only.degraded is True
-    assert kev_only.degraded_reason == "finsentqwen_unavailable"
+    assert kev_only.degraded is False
+    assert kev_only.degraded_reason is None
 
     # 4. FinSentQwen only (Kev offline)
     fin_only = synthesize_ensemble_analysis(
@@ -193,7 +193,7 @@ def test_ensemble_consensus_modes_and_4_tier_degradation() -> None:
     assert fin_only.degraded is True
     assert fin_only.degraded_reason == "kev_unavailable"
 
-    # 5. Both offline -> deterministic fallback
+    # 5. Kev offline -> deterministic fallback
     both_off = synthesize_ensemble_analysis(
         snap,
         compiled,
@@ -205,7 +205,7 @@ def test_ensemble_consensus_modes_and_4_tier_degradation() -> None:
     )
     assert both_off.source == "deterministic_fallback"
     assert both_off.degraded is True
-    assert both_off.degraded_reason == "ai_models_unavailable"
+    assert both_off.degraded_reason == "kev_unavailable"
 
 
 def test_verify_analysis_against_facts_rejects_out_of_scope_entities() -> None:
