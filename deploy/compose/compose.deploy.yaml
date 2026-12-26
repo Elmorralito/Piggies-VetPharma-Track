@@ -1,0 +1,171 @@
+# Hardened defaults for the Compose-on-Proxmox guest. Local `compose.yaml` stays for development.
+# Postgres stays on CT-PG. Connection strings and tokens arrive in per-service secret files.
+# Hosts below are placeholders; live names are injected on the guest (D10).
+services:
+  redis:
+    user: "999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    restart: unless-stopped
+    tmpfs: [/tmp, /data]
+    command: [redis-server, --save, "", --appendonly, "no"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    profiles: [migrate]
+    command: [migrate]
+    user: "10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    tmpfs: [/tmp]
+    env_file:
+      - /run/papita-secrets/app.env
+
+  api:
+    command: [api]
+    user: "10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    restart: unless-stopped
+    tmpfs: [/tmp]
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    env_file:
+      - /run/papita-secrets/app.env
+      - /run/papita-secrets/hatchet.env
+      - /run/papita-secrets/barely-ai.env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      SESSION_REQUIRE_REDIS: "true"
+      HATCHET_CLIENT_HOST_PORT: hatchet-grpc.example.internal:443
+      HATCHET_CLIENT_TLS_STRATEGY: tls
+      HATCHET_CLIENT_SERVER_URL: https://hatchet.example.internal
+      DOCUMENT_STORE_BACKEND: s3
+      KEV_BASE_URL: http://barely-ai.example.internal:8009
+
+  orchestrator-heavy:
+    command: [orchestrator-heavy]
+    user: "10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1536m
+    restart: unless-stopped
+    stop_grace_period: 60s
+    tmpfs: [/tmp]
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    env_file:
+      - /run/papita-secrets/app.env
+      - /run/papita-secrets/hatchet.env
+      - /run/papita-secrets/barely-ai.env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      SESSION_REQUIRE_REDIS: "true"
+      HATCHET_CLIENT_HOST_PORT: hatchet-grpc.example.internal:443
+      HATCHET_CLIENT_TLS_STRATEGY: tls
+      HATCHET_CLIENT_SERVER_URL: https://hatchet.example.internal
+      HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED: "true"
+      ORCHESTRATOR_HEAVY_WORKER_SLOTS: "1"
+
+  orchestrator-realtime:
+    command: [orchestrator-realtime]
+    user: "10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    restart: unless-stopped
+    stop_grace_period: 30s
+    tmpfs: [/tmp]
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    env_file:
+      - /run/papita-secrets/app.env
+      - /run/papita-secrets/cognito-invite.env
+      - /run/papita-secrets/hatchet.env
+      - /run/papita-secrets/barely-ai.env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      SESSION_REQUIRE_REDIS: "true"
+      HATCHET_CLIENT_HOST_PORT: hatchet-grpc.example.internal:443
+      HATCHET_CLIENT_TLS_STRATEGY: tls
+      HATCHET_CLIENT_SERVER_URL: https://hatchet.example.internal
+      HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED: "true"
+      ORCHESTRATOR_REALTIME_WORKER_SLOTS: "2"
+
+  frontend:
+    user: "10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    restart: unless-stopped
+    tmpfs: [/tmp, /app/.next/cache]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "require('net').connect(3000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    env_file:
+      - /run/papita-secrets/oauth-state.env
+    environment:
+      API_ORIGIN: http://api:8000
+      SESSION_COOKIE_NAME: vp_session
+      SESSION_COOKIE_SECURE: "true"
+      NODE_OPTIONS: --max-old-space-size=384

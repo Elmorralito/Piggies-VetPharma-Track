@@ -1,0 +1,14 @@
+# Digest pins for prod. Replace the all-zero digests with the live release digests before guest deploy.
+services:
+  redis:
+    image: redis:7-alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  migrate:
+    image: ghcr.io/example-org/piggies-vetpharma-track-backend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  api:
+    image: ghcr.io/example-org/piggies-vetpharma-track-backend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  orchestrator-heavy:
+    image: ghcr.io/example-org/piggies-vetpharma-track-backend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  orchestrator-realtime:
+    image: ghcr.io/example-org/piggies-vetpharma-track-backend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  frontend:
+    image: ghcr.io/example-org/piggies-vetpharma-track-frontend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
