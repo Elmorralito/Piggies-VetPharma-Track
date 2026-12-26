@@ -64,6 +64,15 @@ jobs:
         values.yaml,values.prod.image.yaml
         values.yaml,values.public.yaml
 
+  # Compose-on-Proxmox contract check (v0.4.0). Helm stays until P5 retirement.
+  compose-check:
+    name: Compose
+    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-compose-check.yml@c8682652107b5ce3b91928660711da76c51a52f08f26a94ef2011f26cf21171f # v0.4.0 # zizmor: ignore[unpinned-uses]
+    permissions:
+      contents: read
+    with:
+      env: prod
+
   # App gates, called as-is so their logic stays in one place: critical-path coverage,
   # OpenAPI contract and atomicity (backend), pre-commit, frontend build/unit/Playwright smoke.
   backend-tests:
@@ -126,6 +135,7 @@ jobs:
       - actions-lint
       - python-quality
       - helm-check
+      - compose-check
       - agents-verify
       - backend-tests
       - quality

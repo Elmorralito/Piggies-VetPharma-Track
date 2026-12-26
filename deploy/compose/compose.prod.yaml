@@ -1,0 +1,14 @@
+# Prod overlay. Only the ingress service publishes a port.
+# B4: the BFF calls API_ORIGIN=http://api:8000, so ALLOWED_HOSTS lists the Compose DNS name.
+services:
+  api:
+    environment:
+      ENVIRONMENT: prod
+      ALLOWED_HOSTS: '["api","api:8000","127.0.0.1"]'
+
+  frontend:
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      PUBLIC_APP_ORIGIN: https://piggies.example.com
+      PUBLIC_EDGE_OIDC_LOGOUT: "true"

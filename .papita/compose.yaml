@@ -1,0 +1,43 @@
+# Compose-on-Proxmox delivery contract. See schemas/compose-contract.schema.json.
+# Prod only: preprod overlays stay out of scope until Helm is retired.
+client_id: piggies-vetpharma-track
+target: compose-pve
+project: piggies-vetpharma-track
+registry_prefix: ghcr.io/example-org/
+files:
+  - deploy/compose/compose.deploy.yaml
+wait_timeout: 180s
+migrate:
+  service: migrate
+images:
+  api:
+    repository: ghcr.io/example-org/piggies-vetpharma-track-backend
+  frontend:
+    repository: ghcr.io/example-org/piggies-vetpharma-track-frontend
+  migrate:
+    repository: ghcr.io/example-org/piggies-vetpharma-track-backend
+  orchestrator-heavy:
+    repository: ghcr.io/example-org/piggies-vetpharma-track-backend
+  orchestrator-realtime:
+    repository: ghcr.io/example-org/piggies-vetpharma-track-backend
+ingress:
+  - service: frontend
+    port: 3000
+    host: piggies.example.com
+    exposure: public
+secrets:
+  - name: app
+    file: /run/papita-secrets/app.env
+  - name: cognito-invite
+    file: /run/papita-secrets/cognito-invite.env
+  - name: oauth-state
+    file: /run/papita-secrets/oauth-state.env
+  - name: hatchet
+    file: /run/papita-secrets/hatchet.env
+  - name: barely-ai
+    file: /run/papita-secrets/barely-ai.env
+envs:
+  prod:
+    overlay: deploy/compose/compose.prod.yaml
+    pins: deploy/compose/images.prod.yaml
+    power: core
