@@ -1,14 +1,14 @@
-# Digest pins for prod. Replace the all-zero digests with the live release digests before guest deploy.
+# Digest pins for prod. App images match the live 2.1.0 release.
 services:
   redis:
-    image: redis:7-alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
   migrate:
-    image: ghcr.io/example-org/piggies-vetpharma-track-backend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.1.0@sha256:1701a83230e6596eab43346d609e29c0860d9ed420f819c1faecc035d4751955
   api:
-    image: ghcr.io/example-org/piggies-vetpharma-track-backend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.1.0@sha256:1701a83230e6596eab43346d609e29c0860d9ed420f819c1faecc035d4751955
   orchestrator-heavy:
-    image: ghcr.io/example-org/piggies-vetpharma-track-backend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.1.0@sha256:1701a83230e6596eab43346d609e29c0860d9ed420f819c1faecc035d4751955
   orchestrator-realtime:
-    image: ghcr.io/example-org/piggies-vetpharma-track-backend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.1.0@sha256:1701a83230e6596eab43346d609e29c0860d9ed420f819c1faecc035d4751955
   frontend:
-    image: ghcr.io/example-org/piggies-vetpharma-track-frontend:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-frontend:2.1.0@sha256:9ff9be36c9644bdb37e52b3b88fe8d31020a941e59b7cad5219981fc9c697373

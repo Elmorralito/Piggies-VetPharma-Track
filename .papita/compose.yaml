@@ -3,7 +3,7 @@
 client_id: piggies-vetpharma-track
 target: compose-pve
 project: piggies-vetpharma-track
-registry_prefix: ghcr.io/example-org/
+registry_prefix: ghcr.io/elmorralito/
 files:
   - deploy/compose/compose.deploy.yaml
 wait_timeout: 180s
@@ -11,15 +11,15 @@ migrate:
   service: migrate
 images:
   api:
-    repository: ghcr.io/example-org/piggies-vetpharma-track-backend
+    repository: ghcr.io/elmorralito/piggies-vetpharma-track-backend
   frontend:
-    repository: ghcr.io/example-org/piggies-vetpharma-track-frontend
+    repository: ghcr.io/elmorralito/piggies-vetpharma-track-frontend
   migrate:
-    repository: ghcr.io/example-org/piggies-vetpharma-track-backend
+    repository: ghcr.io/elmorralito/piggies-vetpharma-track-backend
   orchestrator-heavy:
-    repository: ghcr.io/example-org/piggies-vetpharma-track-backend
+    repository: ghcr.io/elmorralito/piggies-vetpharma-track-backend
   orchestrator-realtime:
-    repository: ghcr.io/example-org/piggies-vetpharma-track-backend
+    repository: ghcr.io/elmorralito/piggies-vetpharma-track-backend
 ingress:
   - service: frontend
     port: 3000
@@ -41,3 +41,5 @@ envs:
     overlay: deploy/compose/compose.prod.yaml
     pins: deploy/compose/images.prod.yaml
     power: core
+    guests:
+      - name: PIGGIES_PROD
