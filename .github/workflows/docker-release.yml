@@ -70,6 +70,7 @@ jobs:
 
   # Images must exist in GHCR before Argo CD rolls pods. GITHUB_TOKEN-created
   # tags / nested workflow_dispatch need an explicit handoff.
+  # Compose-on-PVE uses workflow_dispatch on deploy.yml until P4 cutover.
   trigger-argo-prod:
     name: Trigger Argo CD prod deploy
     needs: publish
