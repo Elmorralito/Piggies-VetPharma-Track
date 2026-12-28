@@ -1,14 +1,14 @@
-# Digest pins for prod. App images match the live 2.1.0 release.
+# Digest pins for prod. App images match the live 2.3.0 release.
 services:
   redis:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
   migrate:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.1.0@sha256:1701a83230e6596eab43346d609e29c0860d9ed420f819c1faecc035d4751955
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.3.0@sha256:bba6ccfcb55fa6055621936fd8269ddafe317c4b0b14df6e52ab5d5e569706f6
   api:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.1.0@sha256:1701a83230e6596eab43346d609e29c0860d9ed420f819c1faecc035d4751955
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.3.0@sha256:bba6ccfcb55fa6055621936fd8269ddafe317c4b0b14df6e52ab5d5e569706f6
   orchestrator-heavy:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.1.0@sha256:1701a83230e6596eab43346d609e29c0860d9ed420f819c1faecc035d4751955
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.3.0@sha256:bba6ccfcb55fa6055621936fd8269ddafe317c4b0b14df6e52ab5d5e569706f6
   orchestrator-realtime:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.1.0@sha256:1701a83230e6596eab43346d609e29c0860d9ed420f819c1faecc035d4751955
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.3.0@sha256:bba6ccfcb55fa6055621936fd8269ddafe317c4b0b14df6e52ab5d5e569706f6
   frontend:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-frontend:2.1.0@sha256:9ff9be36c9644bdb37e52b3b88fe8d31020a941e59b7cad5219981fc9c697373
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-frontend:2.3.0@sha256:b2676fbdc0f783a8760e3b2aeb08c3f1e7464527418ea1b58af184fa8663611f

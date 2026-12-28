@@ -23,7 +23,7 @@ images:
 ingress:
   - service: frontend
     port: 3000
-    host: piggies.example.com
+    host: piggies.agroinversionesrbsas.com
     exposure: public
 secrets:
   - name: app
