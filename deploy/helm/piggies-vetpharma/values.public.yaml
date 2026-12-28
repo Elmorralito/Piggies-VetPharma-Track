@@ -46,11 +46,18 @@ orchestrator:
   existingSecret: piggies-hatchet
   receiptExtractEnabled: true
   insightsJobsEnabled: true
+  # Hatchet engine on CT-HATCHET behind Caddy (Let's Encrypt). The name resolves to the guest only
+  # on the LAN routers; public DNS sends it to CloudFront. The backend reads the heavy values too.
   heavy:
     enabled: true
+    env:
+      HATCHET_CLIENT_HOST_PORT: "hatchet-grpc.agroinversionesrbsas.com:443"
+      HATCHET_CLIENT_TLS_STRATEGY: "tls"
   realtime:
     enabled: true
     env:
+      HATCHET_CLIENT_HOST_PORT: "hatchet-grpc.agroinversionesrbsas.com:443"
+      HATCHET_CLIENT_TLS_STRATEGY: "tls"
       # Cognito offboard side effects previously on legacy workerOutbox.
       COGNITO_USER_POOL_ID: "us-east-2_4Sn5f2nrL"
       COGNITO_INVITE_TENANT_SLUGS: "agroinversiones-rb"
