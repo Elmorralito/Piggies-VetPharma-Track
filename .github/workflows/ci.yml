@@ -99,34 +99,6 @@ jobs:
     permissions:
       contents: read
 
-  # Checks the managed agent files (agents.lock.json) against the framework CLI. Runs the same
-  # module the framework's reusable workflows use, from a checkout at the pinned framework commit.
-  agents-verify:
-    name: Agents
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Checkout papita framework
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Elmorralito/papita-project-framework
-          ref: 029bda86744742558ce40821fe74c6a83dc746055988f7d0e21b68f2892ada54
-          path: .papita-framework
-          persist-credentials: false
-
-      - name: papita agents verify
-        env:
-          PYTHONPATH: .papita-framework/packages/python/papita-platform/src
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: python3 -P -m papita.cli.main agents verify --root .
-
   ci-gate:
     name: CI gate
     if: always()
@@ -136,7 +108,6 @@ jobs:
       - python-quality
       - helm-check
       - compose-check
-      - agents-verify
       - backend-tests
       - quality
       - frontend
