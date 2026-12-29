@@ -76,6 +76,15 @@ class NullSessionStore:
         del tenant_id, user_id, jti, idle_seconds
         return True
 
+    def revoke_session(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+        jti: UUID,
+    ) -> None:
+        del tenant_id, user_id, jti
+
     def revoke_user(
         self,
         *,
@@ -194,6 +203,22 @@ class RedisSessionStore:
             logger.exception("session touch failed jti=%s", jti)
             # Fail closed: idle policy must not silently widen.
             return False
+
+    def revoke_session(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+        jti: UUID,
+    ) -> None:
+        try:
+            pipe = self._redis.pipeline(transaction=True)
+            pipe.delete(_sess_key(tenant_id, jti))
+            pipe.zrem(_usess_key(tenant_id, user_id), str(jti))
+            pipe.execute()
+        except RedisError:
+            logger.exception("session revoke_session failed jti=%s", jti)
+            raise
 
     def revoke_user(
         self,

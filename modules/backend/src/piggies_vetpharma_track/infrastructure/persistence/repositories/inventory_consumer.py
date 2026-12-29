@@ -51,8 +51,9 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     MedicalProduct,
     ReferenceProduct,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.compliance import Vfd
+from piggies_vetpharma_track.infrastructure.persistence.models.compliance import AnimalGroup, Vfd
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen
 from piggies_vetpharma_track.infrastructure.persistence.models.platform import DoseLimitAlert
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import (
     SqlAlchemyOutboxWriter,
@@ -307,6 +308,26 @@ class SqlAlchemyInventoryConsumer:
                 details={"vfd_id": str(request.vfd_id)},
             )
 
+        animal_group = self._session.get(AnimalGroup, (tenant_id, locked_vfd.animal_group_id))
+        if animal_group is None:
+            raise VfdNotApplicableError(
+                "VFD animal group not found for tenant",
+                details={"vfd_id": str(locked_vfd.id), "animal_group_id": str(locked_vfd.animal_group_id)},
+            )
+
+        bin_site_id = self._session.execute(
+            select(Barn.site_id)
+            .select_from(Bin)
+            .join(Pen, and_(Pen.tenant_id == Bin.tenant_id, Pen.id == Bin.pen_id))
+            .join(Barn, and_(Barn.tenant_id == Pen.tenant_id, Barn.id == Pen.barn_id))
+            .where(Bin.tenant_id == tenant_id, Bin.id == request.bin_id)
+        ).scalar_one_or_none()
+        if bin_site_id is None:
+            raise VfdNotApplicableError(
+                "Consumption bin site could not be resolved",
+                details={"bin_id": str(request.bin_id)},
+            )
+
         assert_vfd_applicable_at(
             vfd=VfdSnapshot(
                 vfd_id=locked_vfd.id,
@@ -316,9 +337,13 @@ class SqlAlchemyInventoryConsumer:
                 valid_from=locked_vfd.valid_from,
                 valid_to=locked_vfd.valid_to,
                 revoked_at=locked_vfd.revoked_at,
+                animal_group_site_id=animal_group.site_id,
+                animal_group_is_active=animal_group.is_active,
             ),
             item_id=request.item_id,
             occurred_at=request.occurred_at,
+            bin_site_id=bin_site_id,
+            evaluated_at=datetime.now(UTC),
         )
         assert_dose_uom_matches(
             request_uom=request.quantity_uom,

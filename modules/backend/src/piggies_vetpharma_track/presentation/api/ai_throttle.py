@@ -9,11 +9,17 @@ from fastapi import HTTPException, Request
 from piggies_vetpharma_track.presentation.api.auth_rate_limit import allow_ai_inference_attempt
 
 
-def client_key(request: Request) -> str:
-    """Best-effort client identity for per-pod sliding windows."""
-    forwarded = (request.headers.get("x-forwarded-for") or "").split(",", 1)[0].strip()
-    if forwarded:
-        return forwarded
+def client_key(request: Request, *, trusted_proxy_hops: int = 1) -> str:
+    """Best-effort client identity for per-pod sliding windows.
+
+    Reads the rightmost untrusted hop from ``X-Forwarded-For`` (appended by the
+    trusted edge proxy) rather than the client-spoofable leftmost entry.
+    """
+    raw = request.headers.get("x-forwarded-for") or ""
+    parts = [part.strip() for part in raw.split(",") if part.strip()]
+    if parts:
+        idx = max(0, len(parts) - max(1, trusted_proxy_hops))
+        return parts[idx]
     if request.client and request.client.host:
         return request.client.host
     return "unknown"

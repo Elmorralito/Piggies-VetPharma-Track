@@ -25,7 +25,6 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.authorization import has_tenant_admin
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
 from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_READ, RECEIPTS_WRITE
 from piggies_vetpharma_track.domain.procurement.attachment import CONTENT_TYPE_PDF
@@ -281,7 +280,7 @@ class CancelReceiptImportHandler:
                 RECEIPTS_WRITE,
             )
             # Site write is not enough: deleting another operator's PDF/import is uploader- or admin-only.
-            if current.created_by_user_id != context.user_id and not has_tenant_admin(context.site_role_grants):
+            if current.created_by_user_id != context.user_id and not self._authorizer.is_tenant_admin(context):
                 raise ReceiptImportCancelForbiddenError()
             if current.document is not None:
                 storage_key = current.document.storage_key
@@ -329,7 +328,7 @@ class ReopenReceiptImportHandler:
                 AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
                 RECEIPTS_WRITE,
             )
-            if current.created_by_user_id != context.user_id and not has_tenant_admin(context.site_role_grants):
+            if current.created_by_user_id != context.user_id and not self._authorizer.is_tenant_admin(context):
                 raise ReceiptImportCancelForbiddenError()
             try:
                 result = self._repo.reopen_after_approver_cancel(

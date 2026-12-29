@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.application.use_cases.complete_cognito_login import (
     CompleteCognitoLoginCommand,
     CompleteCognitoLoginHandler,
@@ -52,6 +53,7 @@ from piggies_vetpharma_track.infrastructure.config.settings import Settings, ass
 from piggies_vetpharma_track.infrastructure.persistence.repositories.site_role_grant_repository import (
     SqlAlchemySiteRoleGrantRepository,
 )
+from piggies_vetpharma_track.presentation.api.ai_throttle import client_key as _client_key
 from piggies_vetpharma_track.presentation.api.auth_rate_limit import (
     allow_authorize_attempt,
     allow_cognito_exchange_attempt,
@@ -67,6 +69,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_idempotency_gate,
     get_issue_access_token_handler,
     get_select_external_tenant_handler,
+    get_session_store,
     get_start_external_login_handler,
     get_tenant_db_session,
     get_update_my_profile_handler,
@@ -103,15 +106,6 @@ def _require_direct_portal(settings: Settings) -> None:
         raise OAuthProviderDisabledError()
 
 
-def _client_key(request: Request) -> str:
-    forwarded = (request.headers.get("x-forwarded-for") or "").split(",", 1)[0].strip()
-    if forwarded:
-        return forwarded
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
-
-
 def _throttle_or_429(allowed: bool) -> None:
     if not allowed:
         raise HTTPException(status_code=429, detail="Too many attempts; try again shortly")
@@ -146,6 +140,7 @@ def issue_token(  # pylint: disable=too-many-positional-arguments
     """
     email_key = str(body.email).strip().lower()
     _throttle_or_429(allow_login_attempt(f"login:{email_key}:{_client_key(request)}"))
+    _throttle_or_429(allow_login_attempt(f"login:email:{email_key}"))
     if settings.cognito_password_enabled() and not settings.public_direct_auth:
         if cognito is None:
             raise OAuthProviderDisabledError()
@@ -390,6 +385,21 @@ def update_me(
         )
 
     return gate.run(payload=body.model_dump(mode="json", exclude_none=True), execute=execute)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    sessions: Annotated[SessionStore, Depends(get_session_store)],
+) -> Response:
+    """Revoke the caller's current session in the backing session store."""
+    if context.jti is not None:
+        sessions.revoke_session(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+            jti=context.jti,
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _selection_response(outcome: PasswordLoginSelection | ExternalLoginSelection) -> TenantSelectionResponse:

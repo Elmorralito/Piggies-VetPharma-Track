@@ -5,6 +5,24 @@ import {
   jsonAuthError,
   redirectToLogin,
 } from "@/lib/auth-http";
+import { apiOrigin, readSessionToken } from "@/lib/session";
+
+async function revokeBackendSession(): Promise<void> {
+  try {
+    const token = await readSessionToken();
+    if (!token) {
+      return;
+    }
+    await fetch(`${apiOrigin()}/v1/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(3000),
+      cache: "no-store",
+    });
+  } catch {
+    // Best-effort: always clear the browser cookie even if backend is transiently unreachable.
+  }
+}
 
 /**
  * Form POST from the workbench sign-out control.
@@ -14,6 +32,7 @@ export async function POST(request: NextRequest) {
   if (!isTrustedSameOriginRequest(request)) {
     return jsonAuthError(403, "FORBIDDEN_ORIGIN", "Same-origin request required");
   }
+  await revokeBackendSession();
   return redirectToLogin(request, { clearSession: true });
 }
 
@@ -23,5 +42,8 @@ export async function POST(request: NextRequest) {
  */
 export async function GET(request: NextRequest) {
   const clearSession = isTrustedSameOriginRequest(request);
+  if (clearSession) {
+    await revokeBackendSession();
+  }
   return redirectToLogin(request, { clearSession });
 }

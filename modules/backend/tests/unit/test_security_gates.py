@@ -102,6 +102,9 @@ def test_receipt_cancel_uploader_or_admin_only() -> None:
         def assert_ledger_write(self, context, command, permission=None):  # noqa: ANN001, ARG002
             return command.location.site_id
 
+        def is_tenant_admin(self, context) -> bool:  # noqa: ANN001
+            return any(g.role_code == ROLE_TENANT_ADMIN for g in context.site_role_grants)
+
     class _Uow:
         def commit(self) -> None:
             return None

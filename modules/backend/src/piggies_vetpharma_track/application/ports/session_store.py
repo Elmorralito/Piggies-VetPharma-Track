@@ -33,6 +33,15 @@ class SessionStore(Protocol):
     ) -> bool:
         """Refresh idle TTL. Return False when idle-expired, missing, or revoked."""
 
+    def revoke_session(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+        jti: UUID,
+    ) -> None:
+        """Invalidate a single session (explicit logout)."""
+
     def revoke_user(
         self,
         *,

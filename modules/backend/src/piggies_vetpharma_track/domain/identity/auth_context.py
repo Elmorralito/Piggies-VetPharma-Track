@@ -30,6 +30,7 @@ class AuthContext:
     email: str
     role_codes: tuple[str, ...]
     site_role_grants: tuple[SiteRoleGrant, ...] = ()
+    jti: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
