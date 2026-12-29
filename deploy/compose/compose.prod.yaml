@@ -5,6 +5,19 @@ services:
     environment:
       ENVIRONMENT: prod
       ALLOWED_HOSTS: '["api","api:8000","127.0.0.1"]'
+      HATCHET_CLIENT_HOST_PORT: hatchet-grpc.agroinversionesrbsas.com:443
+      HATCHET_CLIENT_SERVER_URL: https://hatchet.agroinversionesrbsas.com
+      KEV_BASE_URL: http://172.16.20.14:8009
+
+  orchestrator-heavy:
+    environment:
+      HATCHET_CLIENT_HOST_PORT: hatchet-grpc.agroinversionesrbsas.com:443
+      HATCHET_CLIENT_SERVER_URL: https://hatchet.agroinversionesrbsas.com
+
+  orchestrator-realtime:
+    environment:
+      HATCHET_CLIENT_HOST_PORT: hatchet-grpc.agroinversionesrbsas.com:443
+      HATCHET_CLIENT_SERVER_URL: https://hatchet.agroinversionesrbsas.com
 
   frontend:
     ports:
