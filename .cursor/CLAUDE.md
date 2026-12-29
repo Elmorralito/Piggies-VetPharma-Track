@@ -19,7 +19,6 @@ Read the matching file before editing code in that area:
 - `.cursor/rules/papita/stack/python.mdc`
 - `.cursor/rules/papita/stack/migrations.mdc`
 - `.cursor/rules/papita/stack/testing.mdc`
-- `.cursor/rules/papita/stack/helm.mdc`
 - `.cursor/rules/papita/stack/web-next.mdc`
 - `.cursor/rules/papita/components/core.mdc`
 - `.cursor/rules/papita/components/web.mdc`

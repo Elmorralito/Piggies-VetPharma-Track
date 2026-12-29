@@ -10,7 +10,6 @@
     "python",
     "migrations",
     "testing",
-    "helm",
     "web-next"
   ],
   "components": [
@@ -40,7 +39,7 @@
     },
     {
       "path": ".cursor/CLAUDE.md",
-      "sha256": "aefccc8ad53a14660f941fa688857d09619ac44696fba8b0cbb237fc5342acee"
+      "sha256": "761cad5e473a62a068ff8230cddcda79ccc2a55ecd0b7d57d336fd1590316500"
     },
     {
       "path": ".cursor/agents/papita-guardrail-check.md",
@@ -129,10 +128,6 @@
     {
       "path": ".cursor/rules/papita/core/secrets-hygiene.mdc",
       "sha256": "4d78c0f0b676c536474b026a97f9cd87f0fe1c8a9aa968ba00d1c0869e26ab33"
-    },
-    {
-      "path": ".cursor/rules/papita/stack/helm.mdc",
-      "sha256": "42d2250303c0b6eed60d80772a5af323f8cb15145542bb492f32d55abe17bb56"
     },
     {
       "path": ".cursor/rules/papita/stack/migrations.mdc",
