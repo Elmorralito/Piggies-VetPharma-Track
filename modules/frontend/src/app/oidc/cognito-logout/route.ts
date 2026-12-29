@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 
 import { applyAuthResponseHeaders, publicRequestOrigin } from "@/lib/auth-http";
 
+const NONCE_RE = /^[A-Za-z0-9+/_-]{16,}={0,2}$/;
+
 /**
  * Bridge after app logout: clear path is same-origin HTML, then navigate to Cognito
  * /logout → /logged-out. Returning 303 straight to Cognito breaks under CSP
@@ -28,6 +30,9 @@ export function GET(request: NextRequest) {
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;");
+  const rawNonce = request.headers.get("x-nonce");
+  const nonce = rawNonce && NONCE_RE.test(rawNonce) ? rawNonce : null;
+  const nonceAttr = nonce ? ` nonce="${nonce}"` : "";
   const safeTarget = JSON.stringify(target);
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -39,7 +44,7 @@ export function GET(request: NextRequest) {
 <body>
   <p>Signing out…</p>
   <p><a href="${attrTarget}">Continue</a></p>
-  <script>location.replace(${safeTarget})</script>
+  <script${nonceAttr}>location.replace(${safeTarget})</script>
 </body>
 </html>`;
 
