@@ -5,7 +5,7 @@ import { apiOrigin, readSessionToken } from "@/lib/session";
 const NONCE_RE = /^[A-Za-z0-9+/_-]{16,}={0,2}$/;
 
 /**
- * Same-origin Swagger UI (CDN blocked on preprod NP egress).
+ * Same-origin Swagger UI (avoids external CDN egress dependencies).
  * FastAPI /docs HTML points at jsDelivr and expects SwaggerUIStandalonePreset on
  * the bundle; we serve a local shell with bundle + standalone-preset + external init.
  */

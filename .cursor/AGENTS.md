@@ -26,4 +26,4 @@ cd modules/frontend && npm install && npm run lint && npm run typecheck
 
 ## Skills
 
-Project skills live under `.agents/skills/` (`git-msg`, `token-manager`, `preprod-deploy`). Pre-prod: invoke `.agents/skills/preprod-deploy/scripts/deploy-preprod.sh` (wraps `deploy/scripts/deploy-preprod.sh`); supports `--from-local` / `build-push`; never CI/prod; Proxmox MCP optional. Edit this file under `.cursor/`; `.agents/` only symlinks it for other tools. `.cursor/CLAUDE.md`, root `CLAUDE.md`, `AGENTS.md`, `.cursor/rules/papita/` and the framework skills are managed by `papita agents sync` (settings in `.papita/project.toml`); project rules go in `.cursor/rules/project/`.
+Project skills live under `.agents/skills/` (`impeccable`). Edit this file under `.cursor/`; `.agents/` only symlinks it for other tools. `.cursor/CLAUDE.md`, root `CLAUDE.md`, `AGENTS.md`, `.cursor/rules/papita/` and the framework skills are managed by `papita agents sync` (settings in `.papita/project.toml`); project rules go in `.cursor/rules/project/`.

@@ -2,12 +2,12 @@
 
 > **Superseded (2026-12-21).** Epic [`papita-terraform-proxmox-lab#127`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/issues/127) is no longer the active direction. Argo CD Phases 1–3 are replaced by Compose-on-PVE. Keep only Phase 3 hygiene (revoke the push service account and kubeconfig). No new Argo CD or ESO work. **Argo CD, CT-SYNC, and ESO stay only until P5 decommission** — do not expand the Argo registry or add new Applications. Active plan: [migration/compose-pve-migration.md](./migration/compose-pve-migration.md). Hub strategy decision D2: [`compose-pve-hub-migration-strategy.md`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/blob/main/docs/research/compose-pve-hub-migration-strategy.md). Owner accepted Piggies prod disruption for the K8s decommission.
 
-**Current Compose-on-PVE state (2026-12-28):** **Piggies prod (`v2.4.2`) is live and healthy on `CT 264` (`piggies-prod`)**, serving `https://piggies.agroinversionesrbsas.com/login` (HTTP 200). `save-ma-money` prod deployment is omitted/deferred from P2 (stays idle, LAN/Tailscale-only). Preprod stays out of scope until P5.
+**Current Compose-on-PVE state (2026-12-28):** **Piggies prod (`v2.4.2`) is live and healthy on `CT 264` (`piggies-prod`)**, serving `https://piggies.agroinversionesrbsas.com/login` (HTTP 200). `save-ma-money` prod deployment is omitted/deferred from P2 (stays idle, LAN/Tailscale-only). Preprod has been decommissioned (P5).
 
 **Archival snapshot:** `2026-12-06 ~22:50 UTC` (`17:50 ET`) — Argo CD / `k8s-ha` tracker below is historical.
 **Tracking epic:** [`papita-terraform-proxmox-lab#127`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/issues/127) — **superseded**
 **Hub migration state:** [`papita-terraform-proxmox-lab/docs/MIGRATION-STATE.md`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/blob/main/docs/MIGRATION-STATE.md)
-**Deploy docs:** [multi-repo-helm-deploy.md](./multi-repo-helm-deploy.md) · [preprod-environment.md](./preprod-environment.md)
+**Deploy docs:** [multi-repo-helm-deploy.md](./multi-repo-helm-deploy.md) (preprod decommissioned)
 
 ---
 
@@ -34,18 +34,10 @@
 
 ---
 
-## 3. Pre-prod (`piggies-vetpharma-preprod`) Live State
+## 3. Pre-prod (`piggies-vetpharma-preprod`) — Decommissioned
 
-- **Status:** **Degraded / intentionally left down** per operator instruction (`2026-12-06`). Do not re-enable `piggies-preprod` Argo CD auto-sync until recovery below is explicitly requested and completed.
-- **Release:** `piggies-vetpharma-preprod` rev `95` (`piggies-vetpharma-0.2.2`, image tag `preprod-c11de3462abe`, `postgres.enabled=true`, `persistence.enabled=false`).
-- **What happened:**
-  1. During Phase 0 node drain (`--delete-emptydir-data`), the in-cluster `piggies-vetpharma-postgres-0` `emptyDir` volume was wiped.
-  2. Restoring from the `2026-12-04` prod dump (`pg_restore`) exited `1` at TOC `4859` because role `piggies_app` does not exist in the fresh preprod DB; post-error policies/constraints and `piggies_app` grants were skipped.
-  3. Current DB state inside `piggies-vetpharma-postgres-0`: database `piggies` exists (`owner: piggies`), `alembic_version = 0107_receipt_ai_feedback_detach_import`, `pg_hba.conf` allows loopback/local connections only, and `backend` is `0/1` (`GET /health/ready` returns `503`).
-- **Tailscale / ingress note:** `tailscale/piggies-preprod-ts` (`2/2`) is running, while `values.preprod.yaml` still sets `publicOrigin: https://piggies-preprod.<tailnet>.ts.net` (verify live MagicDNS suffix/device name when bringing preprod back up).
-- **Recovery steps when ready to restore preprod:**
-  1. Follow the `piggies_app` role/grant + clean restore procedure in [preprod-environment.md](./preprod-environment.md#mirror-production-data-into-pre-prod) (create `piggies_app` first, restore cleanly, fix `pg_hba.conf` for pod CIDR if needed, run `alembic upgrade head`, re-apply grants).
-  2. Decide whether to switch `postgres.persistence.enabled=true` (`nfs-csi` provisioner is now running again after rollback) so future drains/reschedules do not wipe preprod Postgres.
+- **Status:** **Decommissioned (`#315`).** Preprod deploy scripts (`deploy/scripts/deploy-preprod.sh`, `deploy/scripts/sync-barely-ai-preprod.sh`), `.agents/skills/preprod-deploy/`, and `docs/preprod-environment.md` have been removed. Do not re-enable `piggies-preprod` or add preprod Compose overlays.
+- **Archival note (`2026-12-06`):** `piggies-vetpharma-preprod` rev `95` (`piggies-vetpharma-0.2.2`, image tag `preprod-c11de3462abe`, `postgres.enabled=true`, `persistence.enabled=false`) was left down after Phase 0 `emptyDir` wipe and partial dump restore (`alembic_version = 0107_receipt_ai_feedback_detach_import`), and was retired with the K8s cluster decommission.
 
 ---
 
