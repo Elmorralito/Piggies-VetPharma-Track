@@ -34,18 +34,10 @@
 
 ---
 
-## 3. Pre-prod (`piggies-vetpharma-preprod`) Live State
+## 3. Pre-prod (`piggies-vetpharma-preprod`) — Decommissioned
 
-- **Status:** **Degraded / intentionally left down** per operator instruction (`2026-12-06`). Do not re-enable `piggies-preprod` Argo CD auto-sync until recovery below is explicitly requested and completed.
-- **Release:** `piggies-vetpharma-preprod` rev `95` (`piggies-vetpharma-0.2.2`, image tag `preprod-c11de3462abe`, `postgres.enabled=true`, `persistence.enabled=false`).
-- **What happened:**
-  1. During Phase 0 node drain (`--delete-emptydir-data`), the in-cluster `piggies-vetpharma-postgres-0` `emptyDir` volume was wiped.
-  2. Restoring from the `2026-12-04` prod dump (`pg_restore`) exited `1` at TOC `4859` because role `piggies_app` does not exist in the fresh preprod DB; post-error policies/constraints and `piggies_app` grants were skipped.
-  3. Current DB state inside `piggies-vetpharma-postgres-0`: database `piggies` exists (`owner: piggies`), `alembic_version = 0107_receipt_ai_feedback_detach_import`, `pg_hba.conf` allows loopback/local connections only, and `backend` is `0/1` (`GET /health/ready` returns `503`).
-- **Tailscale / ingress note:** `tailscale/piggies-preprod-ts` (`2/2`) is running, while `values.preprod.yaml` still sets `publicOrigin: https://piggies-preprod.<tailnet>.ts.net` (verify live MagicDNS suffix/device name when bringing preprod back up).
-- **Recovery steps when ready to restore preprod:**
-  1. Follow the historical `piggies_app` role/grant + clean restore procedure (create `piggies_app` first, restore cleanly, fix `pg_hba.conf` for pod CIDR if needed, run `alembic upgrade head`, re-apply grants; `preprod-environment.md` has been removed).
-  2. Decide whether to switch `postgres.persistence.enabled=true` (`nfs-csi` provisioner is now running again after rollback) so future drains/reschedules do not wipe preprod Postgres.
+- **Status:** **Decommissioned (`#315`).** Preprod deploy scripts (`deploy/scripts/deploy-preprod.sh`, `deploy/scripts/sync-barely-ai-preprod.sh`), `.agents/skills/preprod-deploy/`, and `docs/preprod-environment.md` have been removed. Do not re-enable `piggies-preprod` or add preprod Compose overlays.
+- **Archival note (`2026-12-06`):** `piggies-vetpharma-preprod` rev `95` (`piggies-vetpharma-0.2.2`, image tag `preprod-c11de3462abe`, `postgres.enabled=true`, `persistence.enabled=false`) was left down after Phase 0 `emptyDir` wipe and partial dump restore (`alembic_version = 0107_receipt_ai_feedback_detach_import`), and was retired with the K8s cluster decommission.
 
 ---
 
