@@ -5,7 +5,6 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
-      - "deploy/helm/**"
       - "**/Dockerfile"
       - ".checkov.yaml"
       - ".pre-commit-config.yaml"
@@ -14,7 +13,6 @@ on:
     branches:
       - main
     paths:
-      - "deploy/helm/**"
       - "**/Dockerfile"
       - ".checkov.yaml"
       - ".pre-commit-config.yaml"
@@ -30,7 +28,7 @@ concurrency:
 
 jobs:
   checkov:
-    name: Checkov (Dockerfiles + Helm)
+    name: Checkov (Dockerfiles)
     if: >-
       github.event_name != 'pull_request' ||
       !contains(github.event.pull_request.labels.*.name, 'skip-scan-image')
@@ -46,7 +44,7 @@ jobs:
         with:
           python-version-file: .python-version
 
-      # Same hook as local runs; config + baseline in .checkov.yaml.
+      # Same hook as local runs; config in .checkov.yaml.
       - name: Run checkov (pre-commit manual stage)
         uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
         with:

@@ -49,22 +49,7 @@ jobs:
       # applied; Code Quality Control runs interrogate with them (framework gap G7).
       interrogate: false
 
-  helm-check:
-    name: Helm
-    uses: Elmorralito/papita-project-framework/.github/workflows/reusable-helm-check.yml@029bda86744742558ce40821fe74c6a83dc746055988f7d0e21b68f2892ada54 # v0.2.0 # zizmor: ignore[unpinned-uses]
-    permissions:
-      contents: read
-    with:
-      charts: deploy/helm/piggies-vetpharma
-      values: |
-        values.yaml
-        values.yaml,values.lab.yaml
-        values.yaml,values.preprod.yaml
-        values.yaml,values.preprod.yaml,values.preprod.image.yaml
-        values.yaml,values.prod.image.yaml
-        values.yaml,values.public.yaml
-
-  # Compose-on-Proxmox contract check (v0.4.0). Helm stays until P5 retirement.
+  # Compose-on-Proxmox contract check (v0.4.0).
   compose-check:
     name: Compose
     uses: Elmorralito/papita-project-framework/.github/workflows/reusable-compose-check.yml@c8682652107b5ce3b91928660711da76c51a52f08f26a94ef2011f26cf21171f # v0.4.0 # zizmor: ignore[unpinned-uses]
@@ -106,7 +91,6 @@ jobs:
       - secret-scan
       - actions-lint
       - python-quality
-      - helm-check
       - compose-check
       - backend-tests
       - quality
