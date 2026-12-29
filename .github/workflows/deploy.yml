@@ -216,3 +216,56 @@ jobs:
     with:
       urls: ${{ vars.PROD_SMOKE_URLS }}
       runs-on: '["ubuntu-24.04"]'
+
+  smoke-login-csp:
+    name: smoke login CSP nonces
+    needs: sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Verify /login dynamic CSP nonce parity
+        env:
+          LOGIN_URL: https://piggies.agroinversionesrbsas.com/login
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, sys, time, urllib.request
+
+          url = os.environ["LOGIN_URL"]
+          last_err = None
+          for attempt in range(1, 6):
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "piggies-prod-smoke/1"})
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      status = resp.status
+                      headers = {k.lower(): v for k, v in resp.headers.items()}
+                      body = resp.read().decode("utf-8", errors="replace")
+                  if status != 200:
+                      raise AssertionError(f"expected HTTP 200, got {status}")
+                  if "x-nextjs-prerender" in headers:
+                      raise AssertionError(f"unexpected x-nextjs-prerender header: {headers['x-nextjs-prerender']}")
+                  cc = headers.get("cache-control", "")
+                  if "s-maxage" in cc.lower():
+                      raise AssertionError(f"nonce-bearing HTML must not emit s-maxage: {cc}")
+                  csp = headers.get("content-security-policy", "")
+                  m = re.search(r"'nonce-([^']+)'", csp)
+                  if not m:
+                      raise AssertionError(f"missing CSP nonce in header: {csp}")
+                  nonce = m.group(1)
+                  scripts = re.findall(r"<script\b[^>]*>", body)
+                  if not scripts:
+                      raise AssertionError("expected at least one <script> tag in /login HTML")
+                  missing = [s for s in scripts if f'nonce="{nonce}"' not in s]
+                  if missing:
+                      raise AssertionError(f"{len(missing)}/{len(scripts)} <script> tags missing nonce={nonce}")
+                  print(f"OK: {url} dynamic ({len(scripts)} scripts match CSP nonce)")
+                  sys.exit(0)
+              except Exception as exc:
+                  last_err = exc
+                  print(f"attempt {attempt}/5 failed: {exc}", file=sys.stderr)
+                  if attempt < 5:
+                      time.sleep(5)
+          print(f"::error::Prod /login CSP nonce smoke failed: {last_err}", file=sys.stderr)
+          sys.exit(1)
+          PY
