@@ -1,6 +1,0 @@
-apiVersion: v2
-name: piggies-vetpharma
-description: Umbrella chart for VetPharma Track (backend + frontend) on Papita k8s-ha
-type: application
-version: 2.0.0
-appVersion: "2.0.0"

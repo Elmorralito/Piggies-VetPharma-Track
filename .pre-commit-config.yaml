@@ -135,44 +135,15 @@ repos:
       - id: hadolint
         args: ["--config", ".hadolint.yaml"]
 
-  # ---------- Helm: docs standardization ----------
-  # README.md is generated from README.md.gotmpl + values.yaml `# --` comments.
-  - repo: https://github.com/norwoodj/helm-docs
-    rev: v1.16.1
-    hooks:
-      - id: helm-docs-built
-        args:
-          - "--chart-search-root=deploy/helm"
-          - "--template-files=README.md.gotmpl"
-          - "--sort-values-order=file"
-
   - repo: local
     hooks:
-      # ---------- Helm: lint + rendered-manifest schema validation ----------
-      # Helm pinned to the hub reusable-helm default (helm_version) so local
-      # results match papita-helm.yml. kubeconform fetches schemas over the network.
-      - id: helm-validate
-        name: helm lint + kubeconform (deploy/helm)
-        entry: /bin/bash .github/scripts/helm_validate.sh
-        language: golang
-        additional_dependencies:
-          - helm.sh/helm/v3/cmd/helm@v3.16.4
-          - github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
-        files: ^deploy/helm/
-        pass_filenames: false
-        require_serial: true
-
       # ---------- Deep IaC scan (manual stage; PRs via checkov.yml) ----------
-      # Image bundles helm, so the helm framework renders the chart itself.
-      # Only findings missing from the baseline (known chart debt) fail.
       - id: checkov
-        name: checkov (Dockerfiles + Helm)
+        name: checkov (Dockerfiles)
         entry: bridgecrew/checkov:3.3.19
         language: docker_image
         args:
           - "--config-file"
           - ".checkov.yaml"
-          - "--baseline"
-          - "deploy/helm/.checkov.baseline"
         pass_filenames: false
         stages: [manual]

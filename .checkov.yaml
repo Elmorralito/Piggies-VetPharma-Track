@@ -5,19 +5,12 @@
 directory:
   - modules/backend
   - modules/frontend
-  - deploy/helm
 framework:
   - dockerfile
-  - helm
 compact: true
 quiet: true
-# The baseline (deploy/helm/.checkov.baseline) is passed by the pre-commit hook, not set
-# here, so `--create-baseline` with this config captures the full current debt.
 skip-path:
   - node_modules
   - .venv
 skip-check:
-  - CKV_DOCKER_2 # HEALTHCHECK: ignored by kubelet; liveness/readiness belong in the chart
-  - CKV_K8S_14 # tag latest in chart defaults: hub/papita-helm-deploy pins immutable semver via image_tag
-  - CKV_K8S_15 # pullPolicy Always: image tags are immutable semver from docker-release.yml
-  - CKV_K8S_21 # default namespace: namespace comes from `helm --namespace` (hub deploy)
+  - CKV_DOCKER_2 # HEALTHCHECK: managed by Compose healthchecks in deploy/compose/compose.deploy.yaml
