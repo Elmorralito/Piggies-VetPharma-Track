@@ -45,4 +45,10 @@ describe("app route inventory", () => {
       "RootLayout must opt into dynamic rendering when proxy.ts emits per-request CSP nonces",
     );
   });
+
+  it("stamps x-nonce onto the inline script in /oidc/cognito-logout", () => {
+    const logoutRoute = readFileSync(join(APP_DIR, "oidc", "cognito-logout", "route.ts"), "utf8");
+    assert.match(logoutRoute, /headers\.get\(["']x-nonce["']\)/);
+    assert.match(logoutRoute, /<script\$\{nonceAttr\}>/);
+  });
 });

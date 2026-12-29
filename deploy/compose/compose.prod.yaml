@@ -25,3 +25,6 @@ services:
     environment:
       PUBLIC_APP_ORIGIN: https://piggies.agroinversionesrbsas.com
       PUBLIC_EDGE_OIDC_LOGOUT: "true"
+      COGNITO_HOSTED_UI_BASE_URL: https://papita-agroinversionesrbsas-com.auth.us-east-2.amazoncognito.com
+      COGNITO_APP_CLIENT_ID: 33pfj5cgros69124hj1h00jg6i
+      COGNITO_LOGOUT_URI: /logged-out
