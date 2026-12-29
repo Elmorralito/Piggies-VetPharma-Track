@@ -14,7 +14,7 @@ def test_ivanagro_creation_label_on_next_line() -> None:
             "23/06/2026 - 16:31:50",
             "FACTURA ELECTRONICA DE VENTA No: FERI---- 1880612",
             "RAZON SOCIAL: NIT: FECHA FACTURA",
-            "AGROINVERSIONES RB S.A.S 901907649-1 2026 06 23",
+            "GRANJA DEMO S.A.S 900000001-0 2026 06 23",
         )
     ) == date(2026, 6, 23)
 
@@ -23,7 +23,7 @@ def test_fecha_factura_spaced_ymd_when_no_creation() -> None:
     assert parse_invoice_date(
         (
             "RAZON SOCIAL: NIT: FECHA FACTURA",
-            "AGROINVERSIONES RB S.A.S 901907649-1 2026 06 23",
+            "GRANJA DEMO S.A.S 900000001-0 2026 06 23",
         )
     ) == date(2026, 6, 23)
 
@@ -46,8 +46,8 @@ def test_bioaditivos_expedition_with_time() -> None:
 def test_agralba_fecha_and_expedicion_labels() -> None:
     assert parse_invoice_date(
         (
-            "CLIENTE: AGROINVERSIONES RB S.A.S (CONTADO) FECHA: 2026/07/10",
-            "NIT.: 901,907,649-1 VENCIMIENTO: 2026/07/10",
+            "CLIENTE: GRANJA DEMO S.A.S (CONTADO) FECHA: 2026/07/10",
+            "NIT.: 900,000,001-0 VENCIMIENTO: 2026/07/10",
             "Fecha Expedición: 10/07/2026 16:47:14",
         )
     ) == date(2026, 7, 10)

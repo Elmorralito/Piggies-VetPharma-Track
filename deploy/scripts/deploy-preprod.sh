@@ -587,7 +587,8 @@ cmd_verify() {
     # Allowed flows must work; a LAN host (misc-core) and the API server must be unreachable.
     expect_probe "backend -> postgres (allowed)" "${FULLNAME}-postgres" 5432 open || failed=1
     expect_probe "backend -> redis (allowed)" "${FULLNAME}-redis" 6379 open || failed=1
-    expect_probe "backend -> misc-core 172.16.20.10:5432 (must be blocked)" "172.16.20.10" 5432 closed || failed=1
+    local lan_probe_host="${ISOLATION_LAN_HOST:-192.0.2.10}"
+    expect_probe "backend -> misc-core ${lan_probe_host}:5432 (must be blocked)" "${lan_probe_host}" 5432 closed || failed=1
     expect_probe "backend -> kube-apiserver (must be blocked)" "kubernetes.default.svc" 443 closed || failed=1
     log "INFO" "a 'got open' on a must-be-blocked probe means NetworkPolicy is not enforced: check the CNI"
   fi

@@ -2,7 +2,7 @@
 """Compare FinSentQwen llama.cpp embeddings+score-head vs a reference JSON of probs.
 
 Usage (no secrets printed):
-  FINSENTQWEN_API_KEY=… FINSENTQWEN_BASE_URL=http://172.16.0.105:8080 \\
+  FINSENTQWEN_API_KEY=… FINSENTQWEN_BASE_URL=http://barely-ai.example.internal:8080 \\
   SCORE_HEAD_FILE=/path/finsentqwen-score-head.json \\
   REFERENCE_JSON=/path/parity-reference.json \\
   python3 deploy/scripts/barely_ai_parity_check.py

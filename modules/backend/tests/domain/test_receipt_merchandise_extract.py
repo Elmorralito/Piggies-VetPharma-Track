@@ -25,7 +25,7 @@ def test_merchandise_shapes_and_header_noise() -> None:
         [
             (1, 0, "PBX: 3167700:"),
             (1, 1, "FACTURA ELECTRONICA DE VENTA No: FERI---- 1876663"),
-            (1, 2, "AGROINVERSIONES RB S.A.S 901907649-1 2026 06 02"),
+            (1, 2, "GRANJA DEMO S.A.S 900000001-0 2026 06 02"),
             (1, 3, "11-11-136-0007 1 0 02 37.500 37.500 ALCOHOL BLLA X 3.6 LT UNIDAD"),
         ]
     )

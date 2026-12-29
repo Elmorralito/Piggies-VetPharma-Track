@@ -60,8 +60,8 @@ ODOO_FOOTER_AND_HEADER_NOISE = (
 
 JASPER_HEADING_AND_NUMBER = (
     "Representación Gráfica De Factura Electrónica De Venta",
-    "SEÑORES: 901907649-1 DESPACHADO A: 901907649 ORDEN DE COMPRA FACTURA ELECTRÓNICA DE VENTA",
-    "AGROINVERSIONES RB S.A.S Cotización 615361 E678191",
+    "SEÑORES: 900000001-0 DESPACHADO A: 900000001 ORDEN DE COMPRA FACTURA ELECTRÓNICA DE VENTA",
+    "GRANJA DEMO S.A.S Cotización 615361 E678191",
 )
 JASPER_DIAN_RANGE = (
     "RESOLUCION DIAN No.18764070865258 FECHA VIGENCIA DESDE 2024-05-17 HASTA 2026-05-17 "
@@ -159,7 +159,7 @@ def test_jasper_invoice_number_comes_from_heading_and_dian_range() -> None:
 def test_number_outside_dian_range_is_not_an_invoice() -> None:
     heading_block = (
         "Representación Gráfica De Factura Electrónica De Venta",
-        "AGROINVERSIONES RB S.A.S Cotización 615361 E1000001",
+        "GRANJA DEMO S.A.S Cotización 615361 E1000001",
         *JASPER_DIAN_RANGE,
     )
     result = assemble((PageText(page_number=1, text="\n".join(heading_block)),))
@@ -181,7 +181,7 @@ def test_jasper_issue_date_comes_from_generation_label_below() -> None:
 
 
 def test_odoo_issue_date_comes_from_same_line_generation_label_not_due_date() -> None:
-    lines = ("CLIENTE: AGROINVERSIONES RB S.A.S FECHA DE GENERACIÓN: 14/07/2026", "F.VENCIMIENTO: 28/08/2026")
+    lines = ("CLIENTE: GRANJA DEMO S.A.S FECHA DE GENERACIÓN: 14/07/2026", "F.VENCIMIENTO: 28/08/2026")
 
     assert parse_invoice_date(lines) == date(2026, 7, 14)
 
@@ -230,7 +230,7 @@ def test_ambiguous_quantity_unit_pairs_are_skipped() -> None:
 def test_dian_range_printed_on_another_page_still_identifies_the_invoice() -> None:
     footer = "RESOLUCION DIAN NUMERACION DEL No. E300001 AL E1000000"
     heading = "Representación Gráfica De Factura Electrónica De Venta"
-    body = f"{heading}\nAGROINVERSIONES Cotización 615361 E678191\nTOTAL 100"
+    body = f"{heading}\nGRANJA DEMO Cotización 615361 E678191\nTOTAL 100"
     result = assemble((PageText(page_number=1, text=footer), PageText(page_number=2, text=body)))
 
     assert result.invoice_numbers == ("E678191",)
@@ -240,7 +240,7 @@ def test_dian_range_printed_on_another_page_still_identifies_the_invoice() -> No
 def test_accented_numeracion_in_footer_is_recognized() -> None:
     text = (
         "Representación Gráfica De Factura Electrónica De Venta\n"
-        "AGROINVERSIONES Cotización 615361 E678191\n"
+        "GRANJA DEMO Cotización 615361 E678191\n"
         "NUMERACIÓN DEL No. E300001 AL E1000000"
     )
     result = assemble((PageText(page_number=1, text=text),))
