@@ -1,6 +1,6 @@
 # Compose-on-Proxmox deploy: resolve digests, pin Compose image scalars on
-# release/prod, sync the guest, then smoke. Manual until P4 cutover.
-# Tag publishes still dispatch argo-prod-deploy.yml.
+# release/prod, sync the guest, then smoke. Auto-dispatched by docker-release.yml
+# on vX.Y.Z tags; workflow_dispatch remains available for manual deploys/rollbacks.
 #
 # reusable-gitops-promote is not used here: papita gitops pin writes Helm
 # tag/digest mappings and cannot rewrite Compose `image: repo:tag@sha256` lines.
