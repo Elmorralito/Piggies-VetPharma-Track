@@ -92,14 +92,14 @@ jobs:
 
       - name: Send repository_dispatch (papita-compose-preflight)
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.PAPITA_HUB_DISPATCH_TOKEN }}
           TAG: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::GITOPS_APP_ID/GITOPS_APP_PRIVATE_KEY not configured for hub dispatch; skipping preflight."
-            exit 0
+            echo "::error::Neither GITOPS_APP_ID/GITOPS_APP_PRIVATE_KEY (installed on papita-terraform-proxmox-lab) nor PAPITA_HUB_DISPATCH_TOKEN is configured for hub preflight dispatch."
+            exit 1
           fi
           gh api -X POST repos/Elmorralito/papita-terraform-proxmox-lab/dispatches \
             -f event_type=papita-compose-preflight \
@@ -107,6 +107,7 @@ jobs:
             -f "client_payload[env]=prod" \
             -f "client_payload[app_tag]=$TAG" \
             -f "client_payload[sha]=$SHA"
+          echo "Dispatched papita-compose-preflight to papita-terraform-proxmox-lab for ${TAG} (${SHA})" >> "${GITHUB_STEP_SUMMARY}"
 
   # Auto-dispatch Compose-on-PVE prod deploy once GHCR images are published.
   trigger-compose-prod:
