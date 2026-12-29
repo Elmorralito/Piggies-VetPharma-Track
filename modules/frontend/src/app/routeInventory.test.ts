@@ -37,11 +37,11 @@ describe("app route inventory", () => {
 
   it("forces dynamic rendering in RootLayout so per-request CSP nonces are stamped on scripts", () => {
     const proxy = readFileSync(join(APP_DIR, "..", "proxy.ts"), "utf8");
-    if (!proxy.includes("createAuthProxy")) return;
+    assert.match(proxy, /\bcreateAuthProxy\s*\(/, "expected proxy.ts to configure createAuthProxy");
     const layout = readFileSync(join(APP_DIR, "layout.tsx"), "utf8");
     assert.match(
       layout,
-      /export\s+const\s+dynamic\s*=\s*["']force-dynamic["']/,
+      /^export\s+const\s+dynamic\s*=\s*["']force-dynamic["'];?$/m,
       "RootLayout must opt into dynamic rendering when proxy.ts emits per-request CSP nonces",
     );
   });
