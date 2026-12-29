@@ -2,6 +2,8 @@
 
 > **Superseded (2026-12-21).** Epic [`papita-terraform-proxmox-lab#127`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/issues/127) is no longer the active direction. Argo CD Phases 1–3 are replaced by Compose-on-PVE. Keep only Phase 3 hygiene (revoke the push service account and kubeconfig). No new Argo CD or ESO work. **Argo CD, CT-SYNC, and ESO stay only until P5 decommission** — do not expand the Argo registry or add new Applications. Active plan: [migration/compose-pve-migration.md](./migration/compose-pve-migration.md). Hub strategy decision D2: [`compose-pve-hub-migration-strategy.md`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/blob/main/docs/research/compose-pve-hub-migration-strategy.md). Owner accepted Piggies prod disruption for the K8s decommission.
 
+**Current Compose-on-PVE state (2026-12-28):** **Piggies prod (`v2.4.2`) is live and healthy on `CT 264` (`piggies-prod`)**, serving `https://piggies.agroinversionesrbsas.com/login` (HTTP 200). `save-ma-money` prod deployment is omitted/deferred from P2 (stays idle, LAN/Tailscale-only). Preprod stays out of scope until P5.
+
 **Archival snapshot:** `2026-12-06 ~22:50 UTC` (`17:50 ET`) — Argo CD / `k8s-ha` tracker below is historical.
 **Tracking epic:** [`papita-terraform-proxmox-lab#127`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/issues/127) — **superseded**
 **Hub migration state:** [`papita-terraform-proxmox-lab/docs/MIGRATION-STATE.md`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/blob/main/docs/MIGRATION-STATE.md)
