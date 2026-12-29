@@ -19,6 +19,10 @@ const code = IBM_Plex_Mono({
   display: "swap",
 });
 
+// proxy.ts emits a per-request strict-dynamic CSP nonce; static prerendered HTML
+// cannot carry per-request nonces and would block Next.js script hydration.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "VetPharma Track",
   description: "Multi-tenant veterinary and farm-supply inventory workbench",
