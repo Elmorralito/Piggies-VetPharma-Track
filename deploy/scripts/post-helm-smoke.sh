@@ -20,7 +20,7 @@ RELEASE="${RELEASE:-piggies-vetpharma}"
 HEALTH_PATH="${HEALTH_PATH:-/health/live}"
 INGRESS_HOST="${INGRESS_HOST:-}"
 PUBLIC_ORIGIN="${PUBLIC_ORIGIN:-}"
-INGRESS_LB_IP="${INGRESS_LB_IP:-172.16.30.50}"
+INGRESS_LB_IP="${INGRESS_LB_IP:-192.0.2.50}"
 
 log() { printf '%s %s\n' "$1" "$2"; }
 die() { log "ERROR" "$1"; exit 1; }
@@ -38,7 +38,7 @@ Options:
   --health-path PATH      Backend liveness path (default /health/live)
   --ingress-host HOST     Host header for in-cluster ingress LB probe
   --public-origin URL     Public edge URL (e.g. https://piggies.agroinversionesrbsas.com)
-  --ingress-lb-ip IP      nginx LoadBalancer IP (default 172.16.30.50)
+  --ingress-lb-ip IP      nginx LoadBalancer IP (default 192.0.2.50; set INGRESS_LB_IP)
   -h, --help
 EOF
 }
@@ -147,7 +147,7 @@ public_edge_smoke() {
     2*) log "INFO" "public ${HEALTH_PATH} -> ${code}" ;;
     3*) log "INFO" "public ${HEALTH_PATH} -> ${code} (redirect at edge is OK)" ;;
     503)
-      die "public ${HEALTH_PATH} -> 503 (CloudFront/origin path; check ingress-nginx on 172.16.30.50 and worker NotReady)"
+      die "public ${HEALTH_PATH} -> 503 (CloudFront/origin path; check ingress-nginx on ${INGRESS_LB_IP} and worker NotReady)"
       ;;
     000 | "")
       die "public ${HEALTH_PATH} unreachable (DNS/Tailscale/CloudFront)"

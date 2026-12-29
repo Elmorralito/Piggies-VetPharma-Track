@@ -256,3 +256,15 @@ node_modules/
 
 # Supplier receipt PDFs stay local — use inline OCR fixtures in unit tests.
 modules/backend/tests/fixtures/receipts/*.pdf
+
+# Secret, key, and database dump hygiene
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.dump
+*.sql
+credentials.json
+service-account*.json

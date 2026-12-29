@@ -226,10 +226,10 @@ def test_http_kev_client_diagnostics_and_health_check(monkeypatch: Any) -> None:
         return _FakeHttpResponse(json.dumps({"answers": {"escalate": {"noul": 0.5}}}).encode("utf-8"))
 
     monkeypatch.setattr("urllib.request.urlopen", ok_urlopen)
-    client = HttpKevDecisionClient(base_url="http://172.16.20.14:8009")
+    client = HttpKevDecisionClient(base_url="http://192.0.2.14:8009")
 
     assert client.health_check() is True
-    assert seen_urls[-1] == "http://172.16.20.14:8009/v1/models"
+    assert seen_urls[-1] == "http://192.0.2.14:8009/v1/models"
 
     # Run evaluate on a worker thread and assert main thread reads diagnostics.
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:

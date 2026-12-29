@@ -7,7 +7,7 @@ services:
       ALLOWED_HOSTS: '["api","api:8000","127.0.0.1"]'
       HATCHET_CLIENT_HOST_PORT: hatchet-grpc.agroinversionesrbsas.com:443
       HATCHET_CLIENT_SERVER_URL: https://hatchet.agroinversionesrbsas.com
-      KEV_BASE_URL: http://172.16.20.14:8009
+      KEV_BASE_URL: ${KEV_BASE_URL:-http://barely-ai.example.internal:8009}
 
   orchestrator-heavy:
     environment:
@@ -21,7 +21,10 @@ services:
 
   frontend:
     ports:
-      - "172.16.20.64:3000:3000"
+      - target: 3000
+        published: 3000
+        host_ip: ${FRONTEND_BIND_HOST:-127.0.0.1}
+        protocol: tcp
     environment:
       PUBLIC_APP_ORIGIN: https://piggies.agroinversionesrbsas.com
       PUBLIC_EDGE_OIDC_LOGOUT: "true"

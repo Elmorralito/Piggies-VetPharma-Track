@@ -15,8 +15,8 @@ from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (
 _DOM_NOISE = (
     "PBX: 3167700:",
     "FACTURA ELECTRONICA DE VENTA No: FERI---- 1876663",
-    "AGROINVERSIONES RB S.A.S 901907649-1 2026 06 02",
-    "3117090922 MEDELLIN ANTIOQUIA",
+    "GRANJA DEMO S.A.S 900000001-0 2026 06 02",
+    "3000000000 MEDELLIN ANTIOQUIA",
     "VENC.: 30/05/2028LOTE: A426A01 CantLote: 4",
     "DESC %0.00 0.00",
     "0 330.100 0 330.100",
