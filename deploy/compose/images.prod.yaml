@@ -3,12 +3,12 @@ services:
   redis:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
   migrate:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.3.0@sha256:bba6ccfcb55fa6055621936fd8269ddafe317c4b0b14df6e52ab5d5e569706f6
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.4.7@sha256:a49422cc00de6412437480e9727b1d014634dc6ce48265a0d2438ccd0c441ee4
   api:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.3.0@sha256:bba6ccfcb55fa6055621936fd8269ddafe317c4b0b14df6e52ab5d5e569706f6
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.4.7@sha256:a49422cc00de6412437480e9727b1d014634dc6ce48265a0d2438ccd0c441ee4
   orchestrator-heavy:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.3.0@sha256:bba6ccfcb55fa6055621936fd8269ddafe317c4b0b14df6e52ab5d5e569706f6
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.4.7@sha256:a49422cc00de6412437480e9727b1d014634dc6ce48265a0d2438ccd0c441ee4
   orchestrator-realtime:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.3.0@sha256:bba6ccfcb55fa6055621936fd8269ddafe317c4b0b14df6e52ab5d5e569706f6
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-backend:2.4.7@sha256:a49422cc00de6412437480e9727b1d014634dc6ce48265a0d2438ccd0c441ee4
   frontend:
-    image: ghcr.io/elmorralito/piggies-vetpharma-track-frontend:2.3.0@sha256:b2676fbdc0f783a8760e3b2aeb08c3f1e7464527418ea1b58af184fa8663611f
+    image: ghcr.io/elmorralito/piggies-vetpharma-track-frontend:2.4.7@sha256:d6bc30486723267249311f09df152e059273084b60167c9c4b8e2edf281a45cc
