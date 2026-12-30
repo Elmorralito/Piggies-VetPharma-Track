@@ -29,4 +29,22 @@ describe("tabularDownload", () => {
     assert.match(xml, /ss:Type="String">Code</);
     assert.match(xml, /ss:Type="Number">42</);
   });
+
+  it("neutralizes spreadsheet formula triggers in string cells", () => {
+    assert.equal(csvEscape("=1+1"), "'=1+1");
+    assert.equal(csvEscape("+cmd|x"), "'+cmd|x");
+    assert.equal(csvEscape("-2+3"), "'-2+3");
+    assert.equal(csvEscape("@SUM(A1)"), "'@SUM(A1)");
+    assert.equal(csvEscape("\t=1+1"), "'\t=1+1");
+    assert.equal(csvEscape("  =1+1"), "'  =1+1");
+    assert.equal(csvEscape(-12.5), "-12.5");
+    assert.equal(csvEscape("-12.5"), "-12.5");
+
+    const xml = toSpreadsheetMl({
+      name: "Safe",
+      rows: [["=HYPERLINK()", -5]],
+    });
+    assert.match(xml, /ss:Type="String">'=HYPERLINK\(\)</);
+    assert.match(xml, /ss:Type="Number">-5</);
+  });
 });

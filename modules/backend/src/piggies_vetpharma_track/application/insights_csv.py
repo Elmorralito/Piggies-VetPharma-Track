@@ -8,11 +8,28 @@ from __future__ import annotations
 
 import csv
 import dataclasses
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from io import StringIO
 from typing import Any
 from uuid import UUID
+
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
+_CSV_CONTROL_PREFIXES = ("\t", "\r")
+_SIGNED_NUMBER_RE = re.compile(r"^[+-]\d+(?:\.\d+)?$")
+
+
+def neutralize_csv_cell(value: str) -> str:
+    """Prefix spreadsheet formula triggers so Excel/Calc treat cells as literal text."""
+    if not value:
+        return value
+    if value[0] in _CSV_CONTROL_PREFIXES:
+        return f"'{value}"
+    stripped = value.lstrip(" ")
+    if stripped and stripped[0] in _CSV_FORMULA_PREFIXES and not _SIGNED_NUMBER_RE.fullmatch(stripped):
+        return f"'{value}"
+    return value
 
 
 def _json_value(value: Any) -> Any:
@@ -65,7 +82,7 @@ def to_csv(payload: dict[str, Any]) -> str:
     writer = csv.writer(buffer)
     writer.writerow(["path", "value"])
     for path, value in _leaves("", payload):
-        writer.writerow([path, value])
+        writer.writerow([neutralize_csv_cell(path), neutralize_csv_cell(value)])
     return buffer.getvalue()
 
 

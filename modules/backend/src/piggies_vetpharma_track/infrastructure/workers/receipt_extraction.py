@@ -60,7 +60,7 @@ def _with_inline_ai_assist(
     resolved_settings = settings if settings is not None else get_settings()
     decision_model = build_decision_model_port(
         base_url=resolved_settings.kev_base_url,
-        api_key=resolved_settings.kev_api_key,
+        api_key=resolved_settings.kev_api_key.get_secret_value(),
         timeout_seconds=resolved_settings.kev_timeout_seconds,
     )
     repo = SqlAlchemyReceiptImportRepository(session)

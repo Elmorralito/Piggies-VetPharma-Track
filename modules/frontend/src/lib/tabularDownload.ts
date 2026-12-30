@@ -19,9 +19,22 @@ function cellText(value: TabularCell): string {
   return value;
 }
 
-/** RFC 4180 CSV cell; doubles quotes and wraps when needed. */
+const SIGNED_NUMBER_RE = /^[+-]\d+(?:\.\d+)?$/;
+
+function neutralizeFormulaCell(text: string): string {
+  if (!text) return text;
+  if (text[0] === "\t" || text[0] === "\r") return `'${text}`;
+  const trimmed = text.replace(/^ +/, "");
+  if (trimmed && "=+-@".includes(trimmed[0]) && !SIGNED_NUMBER_RE.test(trimmed)) {
+    return `'${text}`;
+  }
+  return text;
+}
+
+/** RFC 4180 CSV cell; neutralizes spreadsheet formula triggers and quotes when needed. */
 export function csvEscape(value: TabularCell): string {
-  const text = cellText(value);
+  const raw = cellText(value);
+  const text = typeof value === "string" ? neutralizeFormulaCell(raw) : raw;
   if (/[",\r\n]/.test(text)) return `"${text.replaceAll('"', '""')}"`;
   return text;
 }
@@ -47,7 +60,9 @@ export function toSpreadsheetMl(sheet: TabularSheet): string {
           if (typeof value === "number" && Number.isFinite(value)) {
             return `<Cell><Data ss:Type="Number">${value}</Data></Cell>`;
           }
-          const text = xmlEscape(cellText(value));
+          const text = xmlEscape(
+            typeof value === "string" ? neutralizeFormulaCell(cellText(value)) : cellText(value),
+          );
           return `<Cell><Data ss:Type="String">${text}</Data></Cell>`;
         })
         .join("");

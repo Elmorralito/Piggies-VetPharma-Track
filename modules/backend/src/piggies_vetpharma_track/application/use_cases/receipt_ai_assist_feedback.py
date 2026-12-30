@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
+from piggies_vetpharma_track.application.insights_csv import neutralize_csv_cell
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
 from piggies_vetpharma_track.application.ports.receipt_ai_assist_feedback import (
@@ -218,7 +219,7 @@ class UpdateDetachedReceiptAiAssistFeedbackHandler:
 
 def _csv_line(values: list[str]) -> str:
     buffer = io.StringIO()
-    csv.writer(buffer, lineterminator="\r\n").writerow(values)
+    csv.writer(buffer, lineterminator="\r\n").writerow([neutralize_csv_cell(v) for v in values])
     return buffer.getvalue()
 
 

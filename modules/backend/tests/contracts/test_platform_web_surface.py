@@ -99,6 +99,23 @@ def test_hardened_environment_refuses_to_boot_without_explicit_hosts() -> None:
         _settings(environment="prod", allowed_hosts=["*"])
 
 
+def test_settings_mask_secrets_and_restrict_jwt_algorithm() -> None:
+    with pytest.raises(ValidationError):
+        _settings(jwt_algorithm="none")
+    with pytest.raises(ValidationError):
+        _settings(jwt_algorithm="RS256")
+    configured = _settings(
+        jwt_algorithm="HS384",
+        document_s3_secret_access_key="s3-super-secret-value",
+        kev_api_key="kev-super-secret-value",
+    )
+    rendered = repr(configured)
+    assert "s3-super-secret-value" not in rendered
+    assert "kev-super-secret-value" not in rendered
+    assert configured.document_s3_secret_access_key.get_secret_value() == "s3-super-secret-value"
+    assert configured.kev_api_key.get_secret_value() == "kev-super-secret-value"
+
+
 def test_allowed_hosts_env_accepts_json_and_comma_separated(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-key-minimum-32-characters")
     monkeypatch.setenv("ENVIRONMENT", "prod")
@@ -118,6 +135,9 @@ def test_hardened_api_accepts_listed_service_host_on_schema() -> None:
     response = client.get("/openapi.json", headers={"host": "piggies-vetpharma-backend:8000"})
     assert response.status_code == 200
     assert response.headers["strict-transport-security"].startswith("max-age=")
+    assert client.get("/docs", headers={"host": "piggies-vetpharma-backend:8000"}).status_code == 404
+    assert client.get("/docs/oauth2-redirect", headers={"host": "piggies-vetpharma-backend:8000"}).status_code == 404
+    assert client.get("/redoc", headers={"host": "piggies-vetpharma-backend:8000"}).status_code == 404
 
 
 def test_hardened_api_rejects_unlisted_host() -> None:

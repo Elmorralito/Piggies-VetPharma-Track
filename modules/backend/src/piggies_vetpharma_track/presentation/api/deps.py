@@ -2153,7 +2153,7 @@ def get_decision_model_port(
     """Bind Kev-0.8B HTTP client when configured; non-fatal null client otherwise."""
     return _decision_model_singleton(
         settings.kev_base_url.strip(),
-        settings.kev_api_key,
+        settings.kev_api_key.get_secret_value(),
         settings.kev_timeout_seconds,
     )
 
