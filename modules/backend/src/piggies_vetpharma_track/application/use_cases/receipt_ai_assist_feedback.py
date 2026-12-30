@@ -24,7 +24,6 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin
 from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_WRITE
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
     ReceiptAiAssistFeedbackNotFoundError,
@@ -315,7 +314,7 @@ class ExportDetachedReceiptAiAssistFeedbackHandler:
             cursor = page.next_cursor
 
     def _assert_export(self, context: AuthContext) -> None:
-        assert_is_tenant_admin(context.site_role_grants)
+        self._authorizer.assert_tenant_admin(context)
         self._authorizer.assert_any_site_ledger_write(context, RECEIPTS_WRITE)
 
 

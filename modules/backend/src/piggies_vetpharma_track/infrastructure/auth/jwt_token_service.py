@@ -134,6 +134,7 @@ class JwtAccessTokenService:
                 email=email,
                 role_codes=tuple(roles_raw),
                 site_role_grants=site_role_grants,
+                jti=jti,
             ),
             jti=jti,
             idle_timeout_minutes=idle,

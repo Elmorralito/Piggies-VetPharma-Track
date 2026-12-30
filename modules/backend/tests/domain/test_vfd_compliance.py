@@ -75,6 +75,54 @@ def test_vfd_revoked_before_transaction() -> None:
         )
 
 
+def test_vfd_revoked_blocks_backdated_occurred_at() -> None:
+    item_id = uuid4()
+    vfd = _vfd(
+        item_id=item_id,
+        revoked_at=datetime(2026, 3, 1, tzinfo=UTC),
+    )
+    with pytest.raises(VfdNotApplicableError):
+        assert_vfd_applicable_at(
+            vfd=vfd,
+            item_id=item_id,
+            occurred_at=datetime(2026, 2, 15, tzinfo=UTC),
+        )
+
+
+def test_vfd_expired_blocks_backdated_occurred_at() -> None:
+    item_id = uuid4()
+    vfd = _vfd(item_id=item_id, valid_to=datetime(2026, 1, 31, tzinfo=UTC))
+    with pytest.raises(VfdNotApplicableError):
+        assert_vfd_applicable_at(
+            vfd=vfd,
+            item_id=item_id,
+            occurred_at=datetime(2026, 1, 15, tzinfo=UTC),
+            evaluated_at=datetime(2026, 2, 5, tzinfo=UTC),
+        )
+
+
+def test_vfd_cross_site_and_inactive_animal_group_rejected() -> None:
+    item_id = uuid4()
+    site_a = uuid4()
+    site_b = uuid4()
+    vfd_cross = _vfd(item_id=item_id, animal_group_site_id=site_b, animal_group_is_active=True)
+    with pytest.raises(VfdNotApplicableError):
+        assert_vfd_applicable_at(
+            vfd=vfd_cross,
+            item_id=item_id,
+            occurred_at=datetime(2026, 6, 1, tzinfo=UTC),
+            bin_site_id=site_a,
+        )
+    vfd_inactive = _vfd(item_id=item_id, animal_group_site_id=site_a, animal_group_is_active=False)
+    with pytest.raises(VfdNotApplicableError):
+        assert_vfd_applicable_at(
+            vfd=vfd_inactive,
+            item_id=item_id,
+            occurred_at=datetime(2026, 6, 1, tzinfo=UTC),
+            bin_site_id=site_a,
+        )
+
+
 def test_exact_dose_limit_is_legal_dec3() -> None:
     assert DOSE_LIMIT_COMPARATOR == "gt"
     assert_dose_within_limit(

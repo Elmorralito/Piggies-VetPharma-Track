@@ -16,7 +16,7 @@ from piggies_vetpharma_track.domain.compliance.errors import VfdNotApplicableErr
 
 
 @dataclass(frozen=True, slots=True)
-class VfdSnapshot:
+class VfdSnapshot:  # pylint: disable=too-many-instance-attributes
     """Immutable facts needed to evaluate authorization at write time."""
 
     vfd_id: UUID
@@ -26,6 +26,8 @@ class VfdSnapshot:
     valid_from: datetime
     valid_to: datetime
     revoked_at: datetime | None
+    animal_group_site_id: UUID | None = None
+    animal_group_is_active: bool = True
 
 
 def assert_vfd_applicable_at(
@@ -33,6 +35,8 @@ def assert_vfd_applicable_at(
     vfd: VfdSnapshot,
     item_id: UUID,
     occurred_at: datetime,
+    bin_site_id: UUID | None = None,
+    evaluated_at: datetime | None = None,
 ) -> None:
     """Raise when the VFD cannot authorize consumption at ``occurred_at``."""
     if vfd.item_id != item_id:
@@ -44,13 +48,39 @@ def assert_vfd_applicable_at(
                 "item_id": str(item_id),
             },
         )
-    if vfd.revoked_at is not None and vfd.revoked_at <= occurred_at:
+    if not vfd.animal_group_is_active:
         raise VfdNotApplicableError(
-            "VFD was revoked at or before the transaction timestamp",
+            "VFD animal group is inactive",
+            details={
+                "vfd_id": str(vfd.vfd_id),
+                "animal_group_id": str(vfd.animal_group_id),
+            },
+        )
+    if bin_site_id is not None and vfd.animal_group_site_id is not None and vfd.animal_group_site_id != bin_site_id:
+        raise VfdNotApplicableError(
+            "VFD animal group belongs to a different site than the consumption bin",
+            details={
+                "vfd_id": str(vfd.vfd_id),
+                "vfd_site_id": str(vfd.animal_group_site_id),
+                "bin_site_id": str(bin_site_id),
+            },
+        )
+    if vfd.revoked_at is not None:
+        raise VfdNotApplicableError(
+            "VFD has been revoked and cannot authorize consumption",
             details={
                 "vfd_id": str(vfd.vfd_id),
                 "revoked_at": vfd.revoked_at.isoformat(),
                 "occurred_at": occurred_at.isoformat(),
+            },
+        )
+    if evaluated_at is not None and evaluated_at > vfd.valid_to:
+        raise VfdNotApplicableError(
+            "VFD has expired and cannot authorize new consumption",
+            details={
+                "vfd_id": str(vfd.vfd_id),
+                "valid_to": vfd.valid_to.isoformat(),
+                "evaluated_at": evaluated_at.isoformat(),
             },
         )
     if occurred_at < vfd.valid_from or occurred_at > vfd.valid_to:

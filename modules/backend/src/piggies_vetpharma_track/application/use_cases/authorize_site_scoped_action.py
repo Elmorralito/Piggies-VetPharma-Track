@@ -20,6 +20,7 @@ from piggies_vetpharma_track.domain.identity.authorization import (
     assert_can_approve_at_site,
     assert_can_write_ledger_at_site,
     assert_has_role_at_site,
+    assert_is_tenant_admin,
     assert_permission_at_any_site,
     assert_permission_at_site,
     has_any_permission_at_site,
@@ -74,6 +75,14 @@ class AuthorizeSiteScopedActionHandler:
             tenant_id=context.tenant_id,
             user_id=context.user_id,
         )
+
+    def is_tenant_admin(self, context: AuthContext) -> bool:
+        """True when the caller currently holds ``tenant_admin`` in persistence."""
+        return has_tenant_admin(self._live_grants(context))
+
+    def assert_tenant_admin(self, context: AuthContext) -> None:
+        """Reject callers whose ``tenant_admin`` grant is missing or revoked in persistence."""
+        assert_is_tenant_admin(self._live_grants(context))
 
     def _stored(self, context: AuthContext) -> dict[str, frozenset[str]]:
         loader = getattr(self._grants, "stored_permissions", None)

@@ -26,6 +26,7 @@ from piggies_vetpharma_track.application.use_cases.request_tenant_access import 
     RequestTenantAccessHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.presentation.api.ai_throttle import client_key as _client_key
 from piggies_vetpharma_track.presentation.api.auth_rate_limit import allow_access_request_attempt
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
@@ -43,16 +44,6 @@ from piggies_vetpharma_track.presentation.api.schemas.access_requests import (
     TenantAccessRequestListResponse,
     TenantAccessRequestResponse,
 )
-
-
-def _client_key(request: Request) -> str:
-    forwarded = (request.headers.get("x-forwarded-for") or "").split(",", 1)[0].strip()
-    if forwarded:
-        return forwarded
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
-
 
 auth_router = APIRouter(prefix="/v1/auth/tenant-access-requests", tags=["auth"])
 admin_router = APIRouter(prefix="/v1/admin/access-requests", tags=["admin-access-requests"])

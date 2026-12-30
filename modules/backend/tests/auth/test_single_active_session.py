@@ -71,6 +71,17 @@ class _InMemoryEnforcingSessionStore:
             return False
         return jti in self._sessions.get(key, ())
 
+    def revoke_session(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
+        jti: uuid.UUID,
+    ) -> None:
+        bucket = self._sessions.get((tenant_id, user_id))
+        if bucket and jti in bucket:
+            bucket.remove(jti)
+
     def revoke_user(
         self,
         *,
