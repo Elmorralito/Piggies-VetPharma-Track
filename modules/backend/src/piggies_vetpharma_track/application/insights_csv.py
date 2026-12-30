@@ -16,7 +16,7 @@ from typing import Any
 from uuid import UUID
 
 _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
-_CSV_CONTROL_PREFIXES = ("\t", "\r")
+_CSV_CONTROL_PREFIXES = ("\t", "\r", "\n")
 _SIGNED_NUMBER_RE = re.compile(r"^[+-]\d+(?:\.\d+)?$")
 
 
@@ -26,8 +26,8 @@ def neutralize_csv_cell(value: str) -> str:
         return value
     if value[0] in _CSV_CONTROL_PREFIXES:
         return f"'{value}"
-    stripped = value.lstrip(" ")
-    if stripped and stripped[0] in _CSV_FORMULA_PREFIXES and not _SIGNED_NUMBER_RE.fullmatch(stripped):
+    stripped = value.lstrip()
+    if stripped and stripped[0] in _CSV_FORMULA_PREFIXES and not _SIGNED_NUMBER_RE.fullmatch(value):
         return f"'{value}"
     return value
 

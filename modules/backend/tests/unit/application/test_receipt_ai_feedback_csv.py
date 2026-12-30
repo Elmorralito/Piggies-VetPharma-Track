@@ -45,6 +45,8 @@ def test_csv_exports_neutralize_spreadsheet_formula_triggers() -> None:
     assert neutralize_csv_cell("-2+3") == "'-2+3"
     assert neutralize_csv_cell("@SUM(A1:A2)") == "'@SUM(A1:A2)"
     assert neutralize_csv_cell("\t=1+1") == "'\t=1+1"
+    assert neutralize_csv_cell("\n=1+1") == "'\n=1+1"
+    assert neutralize_csv_cell(" \t=1+1") == "' \t=1+1"
     assert neutralize_csv_cell("  =HYPERLINK()") == "'  =HYPERLINK()"
     # Plain signed numbers stay untouched.
     assert neutralize_csv_cell("-12.50") == "-12.50"

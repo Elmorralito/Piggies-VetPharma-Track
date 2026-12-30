@@ -23,9 +23,9 @@ const SIGNED_NUMBER_RE = /^[+-]\d+(?:\.\d+)?$/;
 
 function neutralizeFormulaCell(text: string): string {
   if (!text) return text;
-  if (text[0] === "\t" || text[0] === "\r") return `'${text}`;
-  const trimmed = text.replace(/^ +/, "");
-  if (trimmed && "=+-@".includes(trimmed[0]) && !SIGNED_NUMBER_RE.test(trimmed)) {
+  if (text[0] === "\t" || text[0] === "\r" || text[0] === "\n") return `'${text}`;
+  const trimmed = text.trimStart();
+  if (trimmed && "=+-@".includes(trimmed[0]) && !SIGNED_NUMBER_RE.test(text)) {
     return `'${text}`;
   }
   return text;

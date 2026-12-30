@@ -127,9 +127,10 @@ def test_allowed_hosts_env_accepts_json_and_comma_separated(monkeypatch: pytest.
     assert Settings(_env_file=None).allowed_hosts == ["piggies-vetpharma-backend", "127.0.0.1"]
 
 
-def test_hardened_api_accepts_listed_service_host_on_schema() -> None:
+@pytest.mark.parametrize("environment", ["preprod", "prod"])
+def test_hardened_api_accepts_listed_service_host_on_schema(environment: str) -> None:
     client = TestClient(
-        _build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS, redis_url=_HARDENED_REDIS_URL),
+        _build_app(environment=environment, allowed_hosts=_HARDENED_HOSTS, redis_url=_HARDENED_REDIS_URL),
         raise_server_exceptions=False,
     )
     response = client.get("/openapi.json", headers={"host": "piggies-vetpharma-backend:8000"})

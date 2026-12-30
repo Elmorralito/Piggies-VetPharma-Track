@@ -36,6 +36,8 @@ describe("tabularDownload", () => {
     assert.equal(csvEscape("-2+3"), "'-2+3");
     assert.equal(csvEscape("@SUM(A1)"), "'@SUM(A1)");
     assert.equal(csvEscape("\t=1+1"), "'\t=1+1");
+    assert.equal(csvEscape("\n=1+1"), '"\'\n=1+1"');
+    assert.equal(csvEscape(" \t=1+1"), "' \t=1+1");
     assert.equal(csvEscape("  =1+1"), "'  =1+1");
     assert.equal(csvEscape(-12.5), "-12.5");
     assert.equal(csvEscape("-12.5"), "-12.5");
