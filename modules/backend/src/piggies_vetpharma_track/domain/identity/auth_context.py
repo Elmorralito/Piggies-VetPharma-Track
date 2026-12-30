@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 
@@ -30,7 +30,7 @@ class AuthContext:
     email: str
     role_codes: tuple[str, ...]
     site_role_grants: tuple[SiteRoleGrant, ...] = ()
-    jti: UUID | None = None
+    jti: UUID | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

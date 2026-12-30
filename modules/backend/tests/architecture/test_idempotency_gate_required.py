@@ -28,6 +28,7 @@ ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("auth.py", "start_oauth"),  # POST /api/v1/auth/oauth/authorize
         ("auth.py", "complete_oauth"),  # POST /api/v1/auth/oauth/callback
         ("auth.py", "select_oauth_tenant"),  # POST /api/v1/auth/oauth/select-tenant
+        ("auth.py", "logout"),  # POST /api/v1/auth/logout — naturally idempotent session revoke
         # Selection-ticket join request — no tenant JWT; gate needs AuthContext.
         ("access_requests.py", "create_tenant_access_request"),
         ("authorization.py", "authorize_approval"),  # read-only probe
