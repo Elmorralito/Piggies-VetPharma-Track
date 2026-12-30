@@ -6,6 +6,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.routing import APIRoute
+from papita.core.settings import Environment
 from papita.web.app import create_app as create_platform_app
 from papita.web.health import HealthRegistry
 from sqlalchemy import text
@@ -180,12 +181,18 @@ def _expose_probes_in_schema(app: FastAPI) -> None:
                 route.include_in_schema = True
 
 
-def _mount_root_docs(app: FastAPI) -> None:
-    """Serve OpenAPI and interactive docs at the root paths (D5: the workbench uses them)."""
+_DEV_DOCS_ENVIRONMENTS = frozenset({Environment.LOCAL, Environment.CI})
+
+
+def _mount_root_docs(app: FastAPI, *, environment: Environment) -> None:
+    """Serve OpenAPI at root (proxied by the session-gated BFF); HTML docs only in local/CI."""
 
     @app.get("/openapi.json", include_in_schema=False)
     def openapi_document() -> JSONResponse:
         return JSONResponse(app.openapi())
+
+    if environment not in _DEV_DOCS_ENVIRONMENTS:
+        return
 
     @app.get("/docs", include_in_schema=False)
     def swagger_ui() -> HTMLResponse:
@@ -235,7 +242,7 @@ def create_app(
 
     # Installed after the platform handlers, so these take precedence for the same exception types.
     register_exception_handlers(app)
-    _mount_root_docs(app)
+    _mount_root_docs(app, environment=resolved_settings.environment)
     _expose_probes_in_schema(app)
     app.include_router(health_router)
 

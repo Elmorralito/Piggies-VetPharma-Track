@@ -33,7 +33,7 @@ def _build_s3_blobs(settings: Settings) -> S3ObjectBlobStore:
         region=settings.document_s3_region,
         endpoint_url=settings.document_s3_endpoint_url,
         access_key_id=settings.document_s3_access_key_id,
-        secret_access_key=settings.document_s3_secret_access_key,
+        secret_access_key=settings.document_s3_secret_access_key.get_secret_value(),
     )
     return S3ObjectBlobStore(
         bucket=settings.document_s3_bucket,

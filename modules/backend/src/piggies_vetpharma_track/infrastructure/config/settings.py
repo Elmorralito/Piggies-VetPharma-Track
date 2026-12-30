@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from papita.core import PlatformSettings
@@ -52,7 +52,7 @@ class Settings(PlatformSettings):
         description="Local-dev default only; production must inject DATABASE_URL.",
     )
     jwt_secret_key: SecretStr
-    jwt_algorithm: str = "HS256"
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     jwt_expire_minutes: int = Field(default=60, ge=1)
     jwt_issuer: str = "piggies-vetpharma-track"
     # Redis URL enables sliding idle sessions + revoke-on-deactivate. Blank = absolute JWT only
@@ -128,7 +128,7 @@ class Settings(PlatformSettings):
     # Blank = AWS default endpoint; set for S3-compatible LAN (MinIO/TrueNAS) later.
     document_s3_endpoint_url: str = ""
     document_s3_access_key_id: str = ""
-    document_s3_secret_access_key: str = ""
+    document_s3_secret_access_key: SecretStr = SecretStr("")
     # Put-path only. Lab sets DOCUMENT_S3_COMPRESS=true (gzip body + SSE-S3 AES256).
     # Default false for local/tests. Gets always honor object ContentEncoding /
     # metadata, so flipping this does not break reads of previously stored objects.
@@ -137,7 +137,7 @@ class Settings(PlatformSettings):
     # Optional Kev-0.8B System One integration (CT 234 on pve-005, :8009).
     # Blank URL binds a null adapter so core operations never depend on AI availability.
     kev_base_url: str = ""
-    kev_api_key: str = ""
+    kev_api_key: SecretStr = SecretStr("")
     kev_timeout_seconds: float = Field(default=8.0, ge=1.0, le=60.0)
     ai_cache_ttl_seconds: int = Field(default=600, ge=30, le=3600)
 
@@ -224,7 +224,7 @@ class Settings(PlatformSettings):
                 raise ValueError(msg)
             key_parts = (
                 self.document_s3_access_key_id.strip(),
-                self.document_s3_secret_access_key.strip(),
+                self.document_s3_secret_access_key.get_secret_value().strip(),
             )
             if any(key_parts) and not all(key_parts):
                 msg = "DOCUMENT_S3_ACCESS_KEY_ID and DOCUMENT_S3_SECRET_ACCESS_KEY must be set together"
